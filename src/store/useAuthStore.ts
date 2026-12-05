@@ -226,6 +226,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
+    // The browser's backup copy of the company's data goes with the session:
+    // nothing of the company's should stay behind on a shared computer.
+    void import('../lib/backupCache').then((m) => m.clearSnapshotCache()).catch(() => {});
+    void import('../lib/templates').then((m) => m.clearTemplateCache()).catch(() => {});
     set({
       session: null,
       user: null,

@@ -6,6 +6,8 @@ import { isConfigured } from '../lib/supabase';
 import { useAuthStore } from '../store/useAuthStore';
 import { useEditorStore } from '../store/useEditorStore';
 import type { DataSnapshot } from '../lib/syncDiff';
+import { startSnapshotMirror } from '../lib/backupCache';
+import { exportBackupNow } from './BackupDialog';
 
 /**
  * Loads company data from the server before the editor is shown, and offers a
@@ -30,6 +32,8 @@ export function DataGate({ children }: { children: ReactNode }) {
   const [legacy, setLegacy] = useState<DataSnapshot | null>(null);
   const [server, setServer] = useState<DataSnapshot | null>(null);
   const stopSync = useRef<(() => void) | null>(null);
+  const stopMirror = useRef<(() => void) | null>(null);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
 
   // Offline path: nothing to load, and nothing to sync.
   useEffect(() => {
@@ -58,6 +62,10 @@ export function DataGate({ children }: { children: ReactNode }) {
       }
 
       hydrate(snapshot, { restoreBuiltins: role === 'admin' });
+      // A copy in this browser for the backup export, for the day the
+      // database will not answer.
+      stopMirror.current?.();
+      stopMirror.current = startSnapshotMirror();
       setPhase('ready');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -72,6 +80,8 @@ export function DataGate({ children }: { children: ReactNode }) {
     return () => {
       stopSync.current?.();
       stopSync.current = null;
+      stopMirror.current?.();
+      stopMirror.current = null;
     };
   }, [role, load]);
 
@@ -111,6 +121,26 @@ export function DataGate({ children }: { children: ReactNode }) {
           <button className="btn primary full" onClick={() => void load()}>
             ხელახლა ცდა
           </button>
+          {/* The database is down, so the work is rescued from what this
+              browser kept the last time it was up. */}
+          <button
+            className="btn full"
+            onClick={() => {
+              setBackupNote('ასლი მზადდება…');
+              exportBackupNow()
+                .then((b) =>
+                  setBackupNote(
+                    b.source === 'server'
+                      ? 'ასლი ჩამოიტვირთა სერვერიდან.'
+                      : `ასლი ჩამოიტვირთა ამ ბრაუზერის ბოლო ასლიდან${b.cachedAt ? ` (${new Date(b.cachedAt).toLocaleString('ka-GE')})` : ''}.`,
+                  ),
+                )
+                .catch((e: Error) => setBackupNote(e.message));
+            }}
+          >
+            სარეზერვო ასლის ჩამოტვირთვა
+          </button>
+          {backupNote && <p className="login-hint">{backupNote}</p>}
         </div>
       </div>
     );

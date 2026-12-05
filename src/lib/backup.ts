@@ -1,0 +1,353 @@
+import type { DrawingDoc, DrawingStatus, Material, Warehouse } from '../types';
+import { sanitizeMaterial } from './catalogFile';
+import { downloadBlob } from './files';
+import { applyPlan, fetchAll } from './repo';
+import { isConfigured } from './supabase';
+import { diffSnapshots, type DataSnapshot } from './syncDiff';
+import {
+  cachedTemplates,
+  importTemplates,
+  listTemplates,
+  sanitizeTemplate,
+  type Template,
+} from './templates';
+import { listCustomAlgorithms, saveCustomAlgorithm } from './customAlgorithms';
+import { readSnapshotCache } from './backupCache';
+
+/**
+ * სარეზერვო ასლი - the whole company's data in one text file, and back
+ * (the user, 2026-12-05).
+ *
+ * Everything that is the company's work: drawings (with their lines, measured
+ * lines, status, client and prices), the catalog with weights and stock per
+ * warehouse, the warehouses, the templates with their prices, and the
+ * signed-in person's own detection algorithms. Not accounts or the error log -
+ * people cannot be recreated from a file, and the log is not work.
+ *
+ * Plain JSON in a .txt, as asked: it opens in Notepad, and a .txt is what a
+ * person keeps in a folder without wondering what program it needs.
+ */
+
+export const BACKUP_KIND = 'kubi-backup';
+export const BACKUP_VERSION = 1;
+
+/** Where the data in a file came from - said in the window, and kept in the file. */
+export type BackupSource = 'server' | 'screen' | 'cache' | 'local';
+
+export interface BackupFile {
+  kind: typeof BACKUP_KIND;
+  version: number;
+  createdAt: string;
+  source: BackupSource;
+  /** when the browser copy was made, for a 'cache' file */
+  cachedAt?: string;
+  warehouses: Warehouse[];
+  materials: Material[];
+  documents: DrawingDoc[];
+  /** null when they could not be read - not the same as "there were none" */
+  templates: Template[] | null;
+  customAlgorithms: { name: string; source: string }[] | null;
+}
+
+export interface BackupCounts {
+  documents: number;
+  materials: number;
+  warehouses: number;
+  stockRows: number;
+  templates: number | null;
+  algorithms: number | null;
+}
+
+export function countBackup(file: BackupFile): BackupCounts {
+  return {
+    documents: file.documents.length,
+    materials: file.materials.length,
+    warehouses: file.warehouses.length,
+    stockRows: file.materials.reduce((n, m) => n + Object.keys(m.stock ?? {}).length, 0),
+    templates: file.templates ? file.templates.length : null,
+    algorithms: file.customAlgorithms ? file.customAlgorithms.length : null,
+  };
+}
+
+/** The screen's own copy: what it loaded plus anything not yet saved. */
+export interface ScreenData extends DataSnapshot {
+  loaded: boolean;
+  /** edits on this screen not yet on the server */
+  pending: boolean;
+}
+
+/**
+ * A over B by id: B's item wins, A's order is kept, B's new items go last.
+ * For materials the stock maps are merged too, so a warehouse only one side
+ * knows about keeps its count.
+ */
+function overlay<T extends { id: string }>(base: T[], top: T[], join?: (a: T, b: T) => T): T[] {
+  const byId = new Map(top.map((t) => [t.id, t]));
+  const out = base.map((b) => {
+    const t = byId.get(b.id);
+    if (!t) return b;
+    byId.delete(b.id);
+    return join ? join(b, t) : t;
+  });
+  return [...out, ...byId.values()];
+}
+
+const joinStock = (a: Material, b: Material): Material => ({ ...b, stock: { ...a.stock, ...b.stock } });
+
+export type ImportMode = 'merge' | 'replace';
+
+/**
+ * What the data should be once a backup is in.
+ *
+ * merge: every record in the file replaces the one with its id, new ones are
+ * added, nothing is removed. replace: exactly the file - what it does not
+ * have is gone.
+ */
+export function restoreTarget(base: DataSnapshot, backup: DataSnapshot, mode: ImportMode): DataSnapshot {
+  const target =
+    mode === 'replace'
+      ? { ...backup }
+      : {
+          warehouses: overlay(base.warehouses, backup.warehouses),
+          materials: overlay(base.materials, backup.materials, joinStock),
+          documents: overlay(base.documents, backup.documents),
+        };
+  // Stock may only point at a warehouse that exists, or the server refuses it.
+  const stores = new Set(target.warehouses.map((w) => w.id));
+  return {
+    ...target,
+    materials: target.materials.map((m) => {
+      const stock = Object.fromEntries(Object.entries(m.stock ?? {}).filter(([w]) => stores.has(w)));
+      return Object.keys(stock).length === Object.keys(m.stock ?? {}).length ? m : { ...m, stock };
+    }),
+  };
+}
+
+// ── export ────────────────────────────────────────────────────────────────
+
+const SERVER_TIMEOUT_MS = 20_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('სერვერი არ პასუხობს')), ms)),
+  ]);
+}
+
+async function algorithms(): Promise<BackupFile['customAlgorithms']> {
+  try {
+    const { items } = await listCustomAlgorithms();
+    return items.map((a) => ({ name: a.name, source: a.source }));
+  } catch {
+    return null;
+  }
+}
+
+function file(source: BackupSource, data: DataSnapshot, rest: Partial<BackupFile>): BackupFile {
+  return {
+    kind: BACKUP_KIND,
+    version: BACKUP_VERSION,
+    createdAt: new Date().toISOString(),
+    source,
+    warehouses: data.warehouses,
+    materials: data.materials,
+    documents: data.documents,
+    templates: null,
+    customAlgorithms: null,
+    ...rest,
+  };
+}
+
+/**
+ * Gather a backup, from the best place that answers.
+ *
+ * The server first - it has everyone's latest. Edits on this screen not yet
+ * saved go over it, so they are in the file too. If the server cannot be read
+ * the screen's own copy is used, and if the editor never loaded (the database
+ * was down from the start) the copy this browser kept last time.
+ */
+export async function collectBackup(screen: ScreenData): Promise<BackupFile> {
+  if (!isConfigured) {
+    return file('local', screen, {
+      templates: await listTemplates().catch(() => null),
+      customAlgorithms: await algorithms(),
+    });
+  }
+
+  try {
+    const [server, templates] = await withTimeout(
+      Promise.all([fetchAll({ trackVersions: false }), listTemplates()]),
+      SERVER_TIMEOUT_MS,
+    );
+    const data = screen.loaded && screen.pending ? restoreTarget(server, screen, 'merge') : server;
+    return file('server', data, { templates, customAlgorithms: await algorithms() });
+  } catch {
+    /* fall through to the copies on this computer */
+  }
+
+  if (screen.loaded) {
+    return file('screen', screen, { templates: cachedTemplates(), customAlgorithms: await algorithms() });
+  }
+  const cached = await readSnapshotCache();
+  if (cached) {
+    return file('cache', cached.data, {
+      cachedAt: new Date(cached.savedAt).toISOString(),
+      templates: cachedTemplates(),
+      customAlgorithms: await algorithms(),
+    });
+  }
+  throw new Error('სერვერი არ პასუხობს და ამ ბრაუზერში შენახული ასლიც არ არის.');
+}
+
+export function backupFileName(at = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
+  return `kubi-backup-${stamp}.txt`;
+}
+
+export function downloadBackup(backup: BackupFile): void {
+  downloadBlob(
+    new Blob([JSON.stringify(backup, null, 1)], { type: 'text/plain;charset=utf-8' }),
+    backupFileName(),
+  );
+}
+
+// ── reading a file ────────────────────────────────────────────────────────
+
+const STATUSES: DrawingStatus[] = ['active', 'unimportant', 'finished'];
+
+function sanitizeDocument(raw: unknown): DrawingDoc | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id || !Array.isArray(r.pieces)) return null;
+  const scale = Number(r.scale);
+  const updatedAt = Number(r.updatedAt);
+  return {
+    id: r.id,
+    name: typeof r.name === 'string' && r.name ? r.name : 'ნახაზი',
+    status: STATUSES.includes(r.status as DrawingStatus) ? (r.status as DrawingStatus) : 'active',
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+    pieces: r.pieces as DrawingDoc['pieces'],
+    sketch: Array.isArray(r.sketch) ? (r.sketch as DrawingDoc['sketch']) : [],
+    measures: Array.isArray(r.measures) ? (r.measures as DrawingDoc['measures']) : [],
+    projectName: typeof r.projectName === 'string' ? r.projectName : '',
+    revision: typeof r.revision === 'string' ? r.revision : '',
+    scale: Number.isFinite(scale) && scale > 0 ? Math.round(scale) : 50,
+    info: r.info && typeof r.info === 'object' ? (r.info as DrawingDoc['info']) : {},
+  };
+}
+
+export interface ParsedBackup {
+  backup: BackupFile;
+  /** records that were too broken to bring in */
+  skipped: number;
+}
+
+export function parseBackup(text: string): ParsedBackup {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    throw new Error('ფაილი ვერ წავიკითხე - ეს სარეზერვო ასლი არ არის.');
+  }
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (r.kind !== BACKUP_KIND) throw new Error('ეს ფაილი სარეზერვო ასლი არ არის (კატალოგის ან ნახაზის ფაილი სხვა მენიუდან შემოდის).');
+  if (Number(r.version) > BACKUP_VERSION) throw new Error('ასლი აპის უფრო ახალი ვერსიით არის გაკეთებული.');
+
+  let skipped = 0;
+  const list = <T>(v: unknown, fn: (x: unknown) => T | null): T[] => {
+    if (!Array.isArray(v)) return [];
+    const out: T[] = [];
+    for (const x of v) {
+      const y = fn(x);
+      if (y) out.push(y);
+      else skipped++;
+    }
+    return out;
+  };
+
+  const warehouses = list<Warehouse>(r.warehouses, (x) => {
+    const w = x as Partial<Warehouse>;
+    return w && typeof w.id === 'string' && w.id ? { id: w.id, name: String(w.name ?? w.id) } : null;
+  });
+  const taken = new Set<string>();
+  const materials = list<Material>(r.materials, (x) => {
+    // Ids must survive exactly - drawings point at them - so one that would be
+    // renamed (a duplicate) is dropped instead.
+    const id = (x as { id?: unknown })?.id;
+    const m = sanitizeMaterial(x, taken);
+    if (!m || m.id !== id) return null;
+    taken.add(m.id);
+    return m;
+  });
+  const documents = list(r.documents, sanitizeDocument);
+  const templates = Array.isArray(r.templates) ? list(r.templates, sanitizeTemplate) : null;
+  const customAlgorithms = Array.isArray(r.customAlgorithms)
+    ? list(r.customAlgorithms, (x) => {
+        const a = x as { name?: unknown; source?: unknown };
+        return typeof a?.name === 'string' && typeof a.source === 'string' ? { name: a.name, source: a.source } : null;
+      })
+    : null;
+
+  return {
+    skipped,
+    backup: {
+      kind: BACKUP_KIND,
+      version: Number(r.version) || BACKUP_VERSION,
+      createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
+      source: (['server', 'screen', 'cache', 'local'] as const).includes(r.source as BackupSource)
+        ? (r.source as BackupSource)
+        : 'server',
+      ...(typeof r.cachedAt === 'string' ? { cachedAt: r.cachedAt } : {}),
+      warehouses,
+      materials,
+      documents,
+      templates,
+      customAlgorithms,
+    },
+  };
+}
+
+// ── putting it in ─────────────────────────────────────────────────────────
+
+export interface RestoreHooks {
+  /** the editor's data now, for the build without a server */
+  screen: () => DataSnapshot;
+  /** adopt the result on screen (the store's hydrateFromServer) */
+  adopt: (data: DataSnapshot) => void;
+  /** with a server: push what is queued first, and reload everything after */
+  flush: () => Promise<void>;
+  reload: () => Promise<void>;
+}
+
+/**
+ * Put a backup in.
+ *
+ * With a server it is written straight to the database - not queued behind
+ * the editor - from a fresh read, so the difference is taken against what the
+ * server really holds and a "replace" removes exactly what the file lacks.
+ * Then everything is read back, so the screen shows what the server now has.
+ */
+export async function restoreBackup(backup: BackupFile, mode: ImportMode, hooks: RestoreHooks): Promise<void> {
+  const incoming: DataSnapshot = {
+    warehouses: backup.warehouses,
+    materials: backup.materials,
+    documents: backup.documents,
+  };
+
+  if (!isConfigured) {
+    hooks.adopt(restoreTarget(hooks.screen(), incoming, mode));
+  } else {
+    await hooks.flush();
+    const fresh = await fetchAll();
+    const target = restoreTarget(fresh, incoming, mode);
+    await applyPlan(diffSnapshots(fresh, target));
+  }
+
+  if (backup.templates) await importTemplates(backup.templates, mode === 'replace');
+  if (backup.customAlgorithms) {
+    for (const a of backup.customAlgorithms) await saveCustomAlgorithm(a.name, a.source);
+  }
+
+  if (isConfigured) await hooks.reload();
+}

@@ -547,6 +547,18 @@ export function Header() {
                   >
                     ჩაშენებული კატალოგის აღდგენა
                   </MenuItem>
+
+                  <MenuSep />
+                  <MenuLabel>მონაცემთა ბაზა</MenuLabel>
+                  <MenuItem
+                    icon="download"
+                    onClick={() => {
+                      openDialog({ kind: 'backup' });
+                      close();
+                    }}
+                  >
+                    სარეზერვო ასლი (ექსპორტი / იმპორტი)…
+                  </MenuItem>
                 </>
               )}
             </Menu>

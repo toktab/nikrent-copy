@@ -281,6 +281,9 @@ function rowInfo(value: unknown): DrawingInfo {
   const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const info: DrawingInfo = {};
   if (typeof v.clientName === 'string' && v.clientName) info.clientName = v.clientName;
+  // The export window's prices (2026-11-16) are saved in this column too, and
+  // used to be dropped here on the way back in - typed, saved, gone on reload.
+  if (v.prices && typeof v.prices === 'object') info.prices = v.prices as DrawingInfo['prices'];
   if (v.bolts && typeof v.bolts === 'object') info.bolts = v.bolts as DrawingInfo['bolts'];
   return info;
 }
@@ -352,7 +355,16 @@ function rowToDocument(row: DocumentRow): DrawingDoc {
 
 // ── reads ──────────────────────────────────────────────────────────────────
 
-export async function fetchAll(): Promise<DataSnapshot> {
+/**
+ * Everything the company has on the server.
+ *
+ * `trackVersions: false` is for reads that are not the editor's own - the
+ * backup export. Taking the versions from such a read would tell the next save
+ * that a drawing someone else changed meanwhile is the one this screen has, and
+ * their change would be overwritten instead of reported as a conflict.
+ */
+export async function fetchAll(options: { trackVersions?: boolean } = {}): Promise<DataSnapshot> {
+  const trackVersions = options.trackVersions ?? true;
   const supabase = requireSupabase();
 
   const [materialsRes, warehousesRes, stockRes, documentsRes] = await Promise.all([
@@ -377,7 +389,7 @@ export async function fetchAll(): Promise<DataSnapshot> {
   }
 
   const documents = ((documentsRes.data ?? []) as DocumentRow[]).map((row) => {
-    versions.set(row.id, row.version);
+    if (trackVersions) versions.set(row.id, row.version);
     return rowToDocument(row);
   });
 

@@ -34,6 +34,7 @@ import { RemainingDialog } from './components/RemainingDialog';
 import { ProjectDialog } from './components/ProjectDialog';
 import { ExportDialog } from './components/ExportDialog';
 import { DrawingSizeDialog } from './components/DrawingSizeDialog';
+import { BackupDialog } from './components/BackupDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { TourDialog } from './components/TourDialog';
@@ -190,6 +191,7 @@ export default function App() {
       {dialog?.kind === 'project' && <ProjectDialog key={dialog.docId} docId={dialog.docId} />}
       {dialog?.kind === 'export' && <ExportDialog key={dialog.tab} tab={dialog.tab} />}
       {dialog?.kind === 'drawing-size' && <DrawingSizeDialog />}
+      {dialog?.kind === 'backup' && <BackupDialog />}
       {dialog?.kind === 'confirm' && (
         <ConfirmDialog
           title={dialog.title}
