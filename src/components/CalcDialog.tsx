@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
-import { explainAmounts, explainArea, type ExplainLine, type Factor } from '../lib/explain';
+import { explainAmounts, explainArea, type ExplainLine } from '../lib/explain';
 import { Modal } from './Modal';
+import { FloatTip, TipChip, type Tip } from './TipChip';
 
 /**
  * დათვლა (the user, 2026-12-05): how every number is reached. ფართობი - one
@@ -13,13 +14,6 @@ import { Modal } from './Modal';
  * every number that explains itself already coloured as a chip, and the
  * explanation floating at the mouse - so the eye never leaves the number.
  */
-
-/** The floating explanation: what it says and where the pointer is. */
-interface Tip {
-  text: string;
-  x: number;
-  y: number;
-}
 
 export function CalcDialog() {
   const closeDialog = useEditorStore((s) => s.closeDialog);
@@ -90,11 +84,7 @@ export function CalcDialog() {
         </div>
       )}
 
-      {tip && (
-        <div className="calc-float" role="tooltip" style={{ left: tip.x, top: tip.y }}>
-          {tip.text}
-        </div>
-      )}
+      <FloatTip tip={tip} />
     </Modal>
   );
 }
@@ -105,33 +95,13 @@ function CalcLine({ line, onTip }: { line: ExplainLine; onTip: (t: Tip | null) =
       <div className="calc-name">{line.name}</div>
       <div className="calc-formula">
         {line.factors.map((f, i) => (
-          <FactorChip key={i} factor={f} onTip={onTip} />
+          <TipChip key={i} kind={f.kind} tip={f.tip} show={onTip}>
+            {f.text}
+          </TipChip>
         ))}
         <span className="calc-eq">=</span>
         <span className="calc-result">{line.result}</span>
       </div>
     </div>
-  );
-}
-
-function FactorChip({ factor, onTip }: { factor: Factor; onTip: (t: Tip | null) => void }) {
-  const at = (x: number, y: number) => onTip({ text: factor.tip, x, y });
-  return (
-    <span
-      className={`calc-chip ${factor.kind}`}
-      tabIndex={0}
-      aria-label={`${factor.text}: ${factor.tip}`}
-      onMouseEnter={(e) => at(e.clientX, e.clientY)}
-      onMouseMove={(e) => at(e.clientX, e.clientY)}
-      onMouseLeave={() => onTip(null)}
-      onFocus={(e) => {
-        // From the keyboard there is no pointer: hang it over the chip itself.
-        const r = e.currentTarget.getBoundingClientRect();
-        at(r.left + r.width / 2, r.top);
-      }}
-      onBlur={() => onTip(null)}
-    >
-      {factor.text}
-    </span>
   );
 }

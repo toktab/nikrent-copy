@@ -7320,3 +7320,44 @@ kbd {
   box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.7);
   pointer-events: none;
 }
+
+/* Chips that only label (legend, nothing to explain) keep the colour, lose the help cursor. */
+.calc-chip.plain { cursor: default; }
+/* Blue - what someone typed over the program's count. */
+.calc-chip.edit {
+  color: #a9c9fa;
+  background: rgba(112, 166, 245, 0.16);
+  border-color: rgba(112, 166, 245, 0.7);
+}
+
+/* The drawing info window, in the დათვლა look (the user, 2026-12-05). */
+.info-modal .info-client { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; font-size: 14px; }
+.info-modal .info-client input { font-size: 16px; padding: 10px 12px; }
+.info-modal .info-toggle { font-size: 16px; padding: 14px 0 12px; gap: 8px; }
+.info-modal .info-toggle .menu-note { font-size: 13px; }
+.info-modal .calc-lines { padding: 2px 22px; }
+.info-modal .info-line { padding: 12px 0; }
+.info-group {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+/* The amount reads as a field and as a number at once: big, and blue-edged
+   when it was typed over. */
+.info-modal .amount-cell {
+  width: 92px;
+  font-size: 17px;
+  font-weight: 700;
+  padding: 7px 10px;
+  text-align: right;
+}
+.info-modal .amount-cell.changed {
+  border-color: rgba(112, 166, 245, 0.9);
+  background: rgba(112, 166, 245, 0.14);
+  color: #a9c9fa;
+}
+/* Here the header (name, client) is tall, so the whole window scrolls rather
+   than squeezing the list into a slot on a short screen. */
+.info-modal .modal-body { overflow-y: auto; }
+.info-modal .calc-lines { flex: none; overflow: visible; }
