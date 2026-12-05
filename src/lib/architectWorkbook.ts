@@ -51,6 +51,8 @@ const WORKBOOK_ORDER = [
   'corner-connector-40',
   'acc-panel-clamp-set',
   'panel-30x300',
+  // His sheet has it here, between the 30 and the 45 × 150 (2026-12-05).
+  'panel-45x090',
   'panel-45x150',
   'panel-45x300',
   'panel-60x150',

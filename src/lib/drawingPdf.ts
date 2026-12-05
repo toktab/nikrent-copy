@@ -24,7 +24,8 @@ import { cornerConnectorBars, walerBars, type CornerConnectorBar, type WalerBar 
 import { normalizeKindsOn } from './boltKinds';
 import { findCornerRods, fullHeadTotals } from './bolts';
 import { frogsAtOuterCorners } from './clamps';
-import { smallNutTotals } from './cornerConnectors';
+import { isHalfHeadPart, smallNutTotals } from './cornerConnectors';
+import { boltQuantities, isCountedPart } from './quantities';
 import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, kindSpots, FULL_HEAD_NAME, HALF_HEAD_NAME, INNER_CONNECTOR_NAME, SMALL_NUT_NAME } from './cornerConnectors';
 import { CONNECTOR_R_CM, SheetSvg, type LegendIcon, type PlacedIcon, type SheetDrawing } from '../components/PdfSheetSvg';
 
@@ -439,7 +440,10 @@ function legendEntries(
   // Materials, by category then name, each with how many.
   const counts = new Map<string, number>();
   for (const { material } of content.pieces) {
-    if (boltKindOf(material)) continue;
+    // A ჭანჭიკი, ვოლერი or შტირი has its own row below at its real quantity;
+    // listed here as well, the hand-placed 40 სმ heads showed twice - once as
+    // "3" marks and once as the worked-out "15" (the user's picture, 2026-12-05).
+    if (boltKindOf(material) || isCountedPart(material)) continue;
     counts.set(material.id, (counts.get(material.id) ?? 0) + 1);
   }
   const used = [...counts.keys()]
@@ -528,8 +532,11 @@ function legendEntries(
     if (fullHead > 0) {
       out.push({ icon: { type: 'connector', kind: 'tee', head: 'full' }, label: FULL_HEAD_NAME, note: 'შიდა კუთხის ფეხთან (300-ზე 5, 150 / 90-ზე 2) და ვოლერზე 2', count: pcs(fullHead) });
     }
-    if (vis.halfHead && cc.halfHead > 0) {
-      out.push({ icon: { type: 'connector', kind: 'tee', head: 'half' }, label: HALF_HEAD_NAME, note: 'გარე კუთხე ჩ10-ით - 300-ზე 5, 150 / 90-ზე 2', count: pcs(cc.halfHead) });
+    // Worked out and put down by hand, one row, the real number (quantities.ts).
+    const halfMat = [...byId.values()].find(isHalfHeadPart);
+    const halfAll = halfMat ? boltQuantities(doc.pieces, byId, [...byId.values()], on).get(halfMat.id) ?? 0 : cc.halfHead;
+    if (vis.halfHead && halfAll > 0) {
+      out.push({ icon: { type: 'connector', kind: 'tee', head: 'half' }, label: HALF_HEAD_NAME, note: 'გარე კუთხე ჩ10-ით - 300-ზე 5, 150 / 90-ზე 2; ხელით დასმულიც', count: pcs(halfAll) });
     }
     if (vis.crocodiles && totals.crocodiles > 0) {
       out.push({ sample: 'ნიან.', label: 'ნიანგი (ჩამკეტი რეგულირებადი)', note: 'პანელი - ჩაკერება - პანელი; 300-ზე 4, 150 / 90-ზე 2', count: pcs(totals.crocodiles) });

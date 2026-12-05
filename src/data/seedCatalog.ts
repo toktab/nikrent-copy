@@ -94,6 +94,9 @@ const SEEDS: Seed[] = [
   // 20 cm a 60, up to 40 a 90, thicker a 100). At the end, like every new one,
   // so the order old files count by is kept.
   ['rod-90', 'ჭანჭიკი (შტირი 0,90 სმ)', 'rod', 90, 3, 'line'],
+  // The short 45 (the user, 2026-12-05): 45 × 90, 0.405 მ². At the end, so the
+  // order old files count by is kept.
+  ['panel-45x090', 'პანელი 45*090', 'panel', 45, 90, 'rect'],
 ];
 
 /** Du panels are always 9 cm thick. */
