@@ -363,6 +363,7 @@ export type DialogState =
   | { kind: 'display-settings' }
   | { kind: 'settings' }
   | { kind: 'drawing-info' }
+  | { kind: 'calc' }
   | { kind: 'remaining' }
   | { kind: 'project'; docId: string }
   | { kind: 'export'; tab: 'pdf' | 'json' }
