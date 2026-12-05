@@ -127,6 +127,9 @@ import {
   LENGTH_KINDS,
   normalizeLengthVisibility,
   normalizePdfVisibility,
+  normalizePdfSizes,
+  DEFAULT_PDF_SIZES,
+  type PdfSizes,
   type LengthKind,
   type LengthVisibility,
   type PdfVisibility,
@@ -201,6 +204,7 @@ const PREF_KEYS = [
   'showLengths',
   'lengthVisibility',
   'pdfVisibility',
+  'pdfSizes',
   'pdfSheet',
   'pdfScale',
   'jsonExport',
@@ -448,6 +452,8 @@ export interface EditorState {
   lengthVisibility: Record<LengthKind, LengthVisibility>;
   /** what the printed sheet shows - see `PdfVisibility` */
   pdfVisibility: PdfVisibility;
+  /** where and how the PDF writes piece sizes (dimensions.ts PdfSizes) */
+  pdfSizes: PdfSizes;
   /** the paper the drawing is exported on */
   pdfSheet: SheetSize;
   /** the scale it is printed at; 0 = ავტომატური, fitted to the sheet */
@@ -800,6 +806,7 @@ export interface EditorState {
   setShowLengths: (on: boolean) => void;
   setLengthVisibility: (kind: LengthKind, visibility: LengthVisibility) => void;
   setPdfVisibility: (patch: Partial<PdfVisibility>) => void;
+  setPdfSizes: (patch: Partial<PdfSizes>) => void;
   /** the screen table, the master switch and the measured-line settings */
   resetScreenDisplay: () => void;
   resetPdfVisibility: () => void;
@@ -1236,6 +1243,7 @@ export const useEditorStore = create<EditorState>()(
         showLengths: true,
         lengthVisibility: { ...DEFAULT_LENGTH_VISIBILITY },
         pdfVisibility: { ...DEFAULT_PDF_VISIBILITY },
+        pdfSizes: { ...DEFAULT_PDF_SIZES },
         pdfSheet: 'A4',
         pdfScale: 0,
         jsonExport: { ...DEFAULT_JSON_EXPORT },
@@ -2628,6 +2636,7 @@ export const useEditorStore = create<EditorState>()(
           set((s) => ({ lengthVisibility: { ...s.lengthVisibility, [kind]: visibility } })),
         setPdfVisibility: (patch) =>
           set((s) => ({ pdfVisibility: normalizePdfVisibility({ ...s.pdfVisibility, ...patch }) })),
+        setPdfSizes: (patch) => set((s) => ({ pdfSizes: normalizePdfSizes({ ...s.pdfSizes, ...patch }) })),
         resetScreenDisplay: () =>
           set({
             showLengths: true,
@@ -3464,6 +3473,7 @@ export const useEditorStore = create<EditorState>()(
             objectVisibility: normalizeObjectVisibility(saved.objectVisibility),
             panelDepth: normalizePanelDepth(saved.panelDepth),
             pdfVisibility: normalizePdfVisibility(saved.pdfVisibility),
+            pdfSizes: normalizePdfSizes(saved.pdfSizes),
             pdfSheet: normalizeSheetSize(saved.pdfSheet),
             pdfScale: normalizePdfScale(saved.pdfScale),
             jsonExport: normalizeJsonExport(saved.jsonExport),
@@ -3514,6 +3524,7 @@ export const useEditorStore = create<EditorState>()(
           objectVisibility: normalizeObjectVisibility(saved.objectVisibility),
           panelDepth: normalizePanelDepth(saved.panelDepth),
           pdfVisibility: normalizePdfVisibility(saved.pdfVisibility),
+          pdfSizes: normalizePdfSizes(saved.pdfSizes),
           pdfSheet: normalizeSheetSize(saved.pdfSheet),
           pdfScale: normalizePdfScale(saved.pdfScale),
           jsonExport: normalizeJsonExport(saved.jsonExport),

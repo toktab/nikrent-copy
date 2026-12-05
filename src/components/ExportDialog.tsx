@@ -133,6 +133,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
         scale: pdfScale,
         visibility: vis,
         scales: useEditorStore.getState().materialScale,
+        sizes: useEditorStore.getState().pdfSizes,
         bom: bomOn ? buildBom(materials, pieces, documents, activeDocId, bomKinds) : null,
         prices: pricesOn ? prices : null,
       });
@@ -164,6 +165,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
         scale: pdfScale,
         visibility: vis,
         scales: useEditorStore.getState().materialScale,
+        sizes: useEditorStore.getState().pdfSizes,
         bom: bomOn ? buildBom(materials, pieces, documents, activeDocId, bomKinds) : null,
         prices: pricesOn ? prices : null,
       });
@@ -321,6 +323,8 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
   const byId = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
   const bolts = useMemo(() => boltTotals(doc.pieces, byId, normalizeKindsOn(doc.info?.bolts)), [doc.pieces, byId, doc.info?.bolts]);
 
+  const pdfSizes = useEditorStore((s) => s.pdfSizes);
+  const setPdfSizes = useEditorStore((s) => s.setPdfSizes);
   const [preview, setPreview] = useState<
     { url: string; scale: number; rescaled: boolean } | 'empty' | null
   >(null);
@@ -339,6 +343,7 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
             visibility: vis,
             pxPerMm: PREVIEW_PX_PER_MM,
             scales: useEditorStore.getState().materialScale,
+            sizes: pdfSizes,
           }),
         )
         .then((r) => {
@@ -349,7 +354,7 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [doc, materials, sheet, pdfScale, vis]);
+  }, [doc, materials, sheet, pdfScale, vis, pdfSizes]);
 
   const noPieces = counts.pieces === 0 ? 'ნახაზზე ელემენტები არ არის' : undefined;
   const piecesOff = noPieces ?? (vis.pieces ? undefined : 'ჯერ ჩართე ყალიბის ელემენტები');
@@ -387,9 +392,34 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
           </label>
         </div>
         <div className="vis-extra" style={{ marginTop: 12 }}>
+          {/* Where and how the panels' sizes are written (the user, 2026-12-05). */}
+          <div className="export-sizes">
+            <label>
+              <span>ზომები ნახაზზე</span>
+              <select
+                value={pdfSizes.sizeMode}
+                onChange={(e) => setPdfSizes({ sizeMode: e.target.value as typeof pdfSizes.sizeMode })}
+              >
+                <option value="mixed">შერეული - შიგნით, თუ ეტევა, თორემ გვერდით</option>
+                <option value="inside">პანელზე - ყოველთვის შიგნით</option>
+                <option value="beside">პანელის გვერდით - ხაზით</option>
+                <option value="labels">ასოებით - A, B … შიგნით, ზომები ცალკე გვერდზე</option>
+              </select>
+            </label>
+            <label>
+              <span>ზომის ფორმა</span>
+              <select
+                value={pdfSizes.sizeFormat}
+                onChange={(e) => setPdfSizes({ sizeFormat: e.target.value as typeof pdfSizes.sizeFormat })}
+              >
+                <option value="hw">300 × 75 (სიმაღლე × სიგანე)</option>
+                <option value="w">75 (მხოლოდ სიგანე)</option>
+              </select>
+            </label>
+          </div>
           <Check
             label="პირობითი აღნიშვნები"
-            note="ფურცლის ბოლოში: ყველა ელემენტი და ჭანჭიკი, რაოდენობით"
+            note="ცალკე გვერდზე: ყველა ელემენტი და ჭანჭიკი, რაოდენობით"
             checked={vis.legend}
             onChange={set('legend')}
           />

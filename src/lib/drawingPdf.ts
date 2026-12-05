@@ -4,12 +4,14 @@ import { pieceQty } from './geometry';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { DrawingDoc, Material, MeasureLine, Piece, SketchPath } from '../types';
-import { contentBounds, isConnector, pieceBounds, planH, planW, type Rect } from './geometry';
+import { contentBounds, isConnector, isLinear, pieceBounds, planH, planW, type Rect } from './geometry';
 import { drawingSizeLabel, type Bom } from './bom';
 import type { PriceSummary } from './prices';
 import { legLength, segments } from './sketch';
 import {
   DEFAULT_PDF_VISIBILITY,
+  DEFAULT_PDF_SIZES,
+  type PdfSizes,
   fmtLength,
   lengthKindOf,
   readableAngle,
@@ -92,10 +94,19 @@ export interface DrawingSheetOptions {
   pxPerMm?: number;
   /** how big each kind is drawn, by material id - the inspector's size setting */
   scales?: Record<string, number>;
+  /** where and how piece sizes are written (PdfSizes) */
+  sizes?: PdfSizes;
 }
 
 export interface SheetResult {
   dataUrl: string;
+  /**
+   * Pages after the sheet, each a PNG the sheet's size (the user, 2026-12-05:
+   * the key and the size letters "MUST" be on pages of their own).
+   */
+  pages: Array<{ dataUrl: string; title: string }>;
+  /** with the letters choice: which letter stands for which size */
+  letterKey: Array<{ letter: string; text: string; count: number }>;
   sheet: SheetSize;
   scale: number;
   /** true when the content had to be shrunk past the requested scale to fit */
@@ -148,9 +159,12 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
   const titleH = vis.titleBlock ? TITLE_H_MM : 0;
   const innerW = paper.w - MARGIN_MM * 2;
 
-  const legend = vis.legend ? legendEntries(doc, byId, vis, content, showSketch, showDimensions) : [];
+  const legend = vis.legend
+    ? legendEntries(doc, byId, vis, content, showSketch, showDimensions, (options.sizes ?? DEFAULT_PDF_SIZES).sizeFormat)
+    : [];
+  // The key goes on a page of its own (2026-12-05), not along the sheet's foot.
   const legendLayout = layoutLegend(legend, innerW);
-  const legendH = legendLayout ? legendLayout.h + LEGEND_GAP_MM : 0;
+  const legendH = 0;
 
   const drawW = innerW;
   const drawH = paper.h - MARGIN_MM * 2 - titleH - legendH;
@@ -223,18 +237,7 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
       return ((m ? Math.min(m.w, m.h) : 8) / 2) * 0.82 * (options.scales?.[id] ?? 1);
     },
   };
-  const legendTop = paper.h - MARGIN_MM - titleH - legendH;
-  const icons: PlacedIcon[] = [];
-  if (legendLayout) {
-    for (const cell of legendLayout.cells) {
-      if (!cell.entry.icon) continue;
-      icons.push({
-        icon: cell.entry.icon,
-        box: { x: MARGIN_MM + cell.x + 1.5, y: legendTop + cell.y + 1.6, w: LEGEND_ICON_W_MM, h: LEGEND_ROW_MM - 3.2 },
-      });
-    }
-  }
-  const svg = markup(createElement(SheetSvg, { paper, pixels: { w: canvas.width, h: canvas.height }, drawing, icons }));
+  const svg = markup(createElement(SheetSvg, { paper, pixels: { w: canvas.width, h: canvas.height }, drawing, icons: [] }));
   const [image] = await Promise.all([svgImage(svg), fontsReady()]);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 
@@ -247,8 +250,14 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
     drawMeasures(ctx, doc.measures ?? [], tx, ty, mm, { lines: vis.measureLines, lengths: vis.measure });
   }
 
+  const sizes = options.sizes ?? DEFAULT_PDF_SIZES;
+  const letterKey: SheetResult['letterKey'] = [];
   if (showDimensions) {
-    const labels = new LabelPlacer(mm);
+    // The size as written: "300 × 75" (height × width) or just "75".
+    const sizeText = (m: Material) => pieceSizeText(m, sizes.sizeFormat);
+    const letters = new Map<string, string>();
+    const textOf = sizes.sizeMode === 'labels' ? (m: Material) => letters.get(pieceSizeText(m, 'hw')) ?? '?' : sizeText;
+    const labels = new LabelPlacer(mm, textOf);
     // Everything drawn is in the way of a label put beside its piece.
     for (const { piece, material } of content.pieces) {
       const b = pieceBounds(piece, material);
@@ -273,10 +282,33 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
       seen.add(key);
       return true;
     });
-    // Labels that fit inside their pieces first, so the ones that have to go
-    // beside a piece know where those already are.
-    const outside = todo.filter(({ piece, material }) => !labels.inside(ctx, piece, material, tx, ty, cmToPx));
-    for (const { piece, material } of outside) labels.beside(ctx, piece, material, tx, ty);
+    if (sizes.sizeMode === 'labels') {
+      // A letter per size, the commonest A: "A = 300 × 90 (პანელი)" on its own page.
+      const count = new Map<string, { n: number; name: string }>();
+      for (const { material } of todo) {
+        const t = pieceSizeText(material, 'hw');
+        const had = count.get(t) ?? { n: 0, name: material.name };
+        had.n++;
+        count.set(t, had);
+      }
+      [...count]
+        .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+        .forEach(([t, v], i) => {
+          const letter = i < 26 ? String.fromCharCode(65 + i) : `A${i - 25}`;
+          letters.set(t, letter);
+          letterKey.push({ letter, text: `${t} - ${v.name}`, count: v.n });
+        });
+    }
+    if (sizes.sizeMode === 'beside') {
+      for (const { piece, material } of todo) labels.beside(ctx, piece, material, tx, ty);
+    } else if (sizes.sizeMode === 'inside' || sizes.sizeMode === 'labels') {
+      for (const { piece, material } of todo) labels.inside(ctx, piece, material, tx, ty, cmToPx, true);
+    } else {
+      // Labels that fit inside their pieces first, so the ones that have to go
+      // beside a piece know where those already are.
+      const outside = todo.filter(({ piece, material }) => !labels.inside(ctx, piece, material, tx, ty, cmToPx));
+      for (const { piece, material } of outside) labels.beside(ctx, piece, material, tx, ty);
+    }
     labels.draw(ctx);
 
     if (vis.overall && content.formwork) {
@@ -284,7 +316,6 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
     }
   }
 
-  if (legendLayout) drawLegend(ctx, legendLayout, MARGIN_MM, legendTop, innerW, mm);
   if (vis.titleBlock) drawTitleBlock(ctx, doc, scale, sheet, paper, mm);
 
   // Sheet border last, over anything that reached the edge.
@@ -292,7 +323,15 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
   ctx.lineWidth = mm(0.5);
   ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
 
-  return { dataUrl: canvas.toDataURL('image/png'), sheet, scale, rescaled };
+  const pages: SheetResult['pages'] = [];
+  if (legendLayout) {
+    pages.push({ title: 'პირობითი აღნიშვნები', dataUrl: await legendPage(legendLayout, paper, pxPerMm, drawing, mm) });
+  }
+  if (letterKey.length) {
+    pages.push({ title: 'ზომების აღნიშვნები', dataUrl: letterPage(letterKey, paper, pxPerMm) });
+  }
+
+  return { dataUrl: canvas.toDataURL('image/png'), sheet, scale, rescaled, pages, letterKey };
 }
 
 // ── what goes on the sheet ─────────────────────────────────────────────────
@@ -435,6 +474,7 @@ function legendEntries(
   content: SheetContent,
   showSketch: boolean,
   showDimensions: boolean,
+  sizeFormat: PdfSizes['sizeFormat'] = 'hw',
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
 
@@ -567,7 +607,11 @@ function legendEntries(
     out.push({ icon: { type: 'measure' }, label: 'გაზომვის ხაზი', note: 'სიგრძე, სმ' });
   }
   if (showDimensions && content.pieces.length && (vis.wall || vis.corner || vis.other)) {
-    out.push({ sample: '90 × 300', label: 'ელემენტის ზომა', note: 'სიგანე × სიმაღლე, სმ' });
+    out.push(
+      sizeFormat === 'w'
+        ? { sample: '90', label: 'ელემენტის ზომა', note: 'სიგანე, სმ' }
+        : { sample: '300 × 90', label: 'ელემენტის ზომა', note: 'სიმაღლე × სიგანე, სმ' },
+    );
   }
   if (showDimensions && vis.overall && content.formwork) {
     out.push({ icon: { type: 'overall' }, label: 'ჯამური ზომა', note: 'ყალიბის გარე ზომა, სმ' });
@@ -712,7 +756,11 @@ class LabelPlacer {
   private placed: Box[] = [];
   private out: PlacedLabel[] = [];
 
-  constructor(private mm: (v: number) => number) {}
+  constructor(
+    private mm: (v: number) => number,
+    /** what a piece's label says - its size in the chosen form, or its letter */
+    private textOf: (m: Material) => string = drawingSizeLabel,
+  ) {}
 
   block(b: Box) {
     this.blocked.push(b);
@@ -731,12 +779,14 @@ class LabelPlacer {
     tx: (v: number) => number,
     ty: (v: number) => number,
     cmToPx: (v: number) => number,
+    /** write it inside even when it does not fit - the "on the panel" choice */
+    force = false,
   ): boolean {
     const { mm } = this;
     const b = pieceBounds(p, m);
     const boxW = cmToPx(b.w);
     const boxH = cmToPx(b.h);
-    const text = drawingSizeLabel(m);
+    const text = this.textOf(m);
     const cx = tx(b.x + b.w / 2);
     const cy = ty(b.y + b.h / 2);
     const vertical = boxH > boxW;
@@ -756,11 +806,18 @@ class LabelPlacer {
           : { x0: cx - w / 2, y0: cy - px / 2, x1: cx + w / 2, y1: cy + px / 2 };
         // Its white halo would wipe out a კონექტორი or a rod under it: smaller,
         // or beside the piece instead.
-        if (this.marks.some((m) => overlaps(box, m))) continue;
+        if (!force && this.marks.some((m) => overlaps(box, m))) continue;
         this.placed.push(box);
         this.out.push({ text, x: cx, y: cy, px, rotate: vertical });
         return true;
       }
+    }
+    if (force) {
+      // Smaller still, along the piece, whatever it covers.
+      const px = Math.max(mm(1.1), Math.min(mm(1.7), (vertical ? boxW : boxH) * 0.9));
+      ctx.font = font(px, 600);
+      this.out.push({ text, x: cx, y: cy, px, rotate: vertical });
+      return true;
     }
     return false;
   }
@@ -775,7 +832,7 @@ class LabelPlacer {
     const { mm } = this;
     const b = pieceBounds(p, m);
     const box: Box = { x0: tx(b.x), y0: ty(b.y), x1: tx(b.x + b.w), y1: ty(b.y + b.h) };
-    const text = drawingSizeLabel(m);
+    const text = this.textOf(m);
     const px = mm(1.9);
     ctx.font = font(px, 600);
     const w = ctx.measureText(text).width + mm(0.6);
@@ -1186,6 +1243,11 @@ export async function exportDrawingToPdf(
     const paper = SHEETS[sheet.sheet];
     pdf = new jsPDF({ unit: 'mm', format: [paper.w, paper.h], orientation: 'landscape' });
     pdf.addImage(sheet.dataUrl, 'PNG', 0, 0, paper.w, paper.h, undefined, 'FAST');
+    // The key and the size letters, each a page of its own (2026-12-05).
+    for (const page of sheet.pages) {
+      pdf.addPage([paper.w, paper.h], 'landscape');
+      pdf.addImage(page.dataUrl, 'PNG', 0, 0, paper.w, paper.h, undefined, 'FAST');
+    }
   } else {
     pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   }
@@ -1250,4 +1312,110 @@ export function sheetLegendRows(
     count,
     sample,
   }));
+}
+
+/**
+ * A piece's size as the PDF writes it (the user, 2026-12-05): "300 × 75" -
+ * height × width, the default - or just the width, "75". A bar is its length.
+ */
+export function pieceSizeText(m: Material, format: PdfSizes['sizeFormat']): string {
+  if (isLinear(m)) return drawingSizeLabel(m);
+  return format === 'w' ? `${m.w}` : `${m.h} × ${m.w}`;
+}
+
+/** The key on a page of its own, the sheet's size - its icons drawn as on the sheet. */
+async function legendPage(
+  layout: NonNullable<ReturnType<typeof layoutLegend>>,
+  paper: { w: number; h: number },
+  pxPerMm: number,
+  drawing: SheetDrawing,
+  mm: (v: number) => number,
+): Promise<string> {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(paper.w * pxPerMm);
+  canvas.height = Math.round(paper.h * pxPerMm);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const top = MARGIN_MM + 4;
+  const innerW = paper.w - MARGIN_MM * 2;
+  const icons: PlacedIcon[] = [];
+  for (const cell of layout.cells) {
+    if (!cell.entry.icon) continue;
+    icons.push({
+      icon: cell.entry.icon,
+      box: { x: MARGIN_MM + cell.x + 1.5, y: top + cell.y + 1.6, w: LEGEND_ICON_W_MM, h: LEGEND_ROW_MM - 3.2 },
+    });
+  }
+  const empty: SheetDrawing = {
+    ...drawing,
+    sketch: [],
+    pieces: [],
+    connectors: [],
+    rods: [],
+    nuts: [],
+    latches: [],
+    walers: [],
+    cornerConnectors: [],
+  };
+  const svg = markup(createElement(SheetSvg, { paper, pixels: { w: canvas.width, h: canvas.height }, drawing: empty, icons }));
+  const [image] = await Promise.all([svgImage(svg), fontsReady()]);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  drawLegend(ctx, layout, MARGIN_MM, top, innerW, mm);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = mm(0.5);
+  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
+  return canvas.toDataURL('image/png');
+}
+
+/** "A = 300 × 90 - პანელი 90*300 · 12 ც." - the letters choice's key, a page of its own. */
+function letterPage(
+  key: SheetResult['letterKey'],
+  paper: { w: number; h: number },
+  pxPerMm: number,
+): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(paper.w * pxPerMm);
+  canvas.height = Math.round(paper.h * pxPerMm);
+  const ctx = canvas.getContext('2d')!;
+  const mm = (v: number) => v * pxPerMm;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = INK;
+  ctx.textBaseline = 'middle';
+  ctx.font = font(mm(5), 700);
+  ctx.fillText('ზომების აღნიშვნები', mm(MARGIN_MM + 2), mm(MARGIN_MM + 6));
+  ctx.font = font(mm(2.6), 400);
+  ctx.fillStyle = MUTED;
+  ctx.fillText('ნახაზზე ელემენტის შიგნით ასოა - აქ წერია რომელ ზომას ნიშნავს (სიმაღლე × სიგანე, სმ).', mm(MARGIN_MM + 2), mm(MARGIN_MM + 13));
+  const rowH = 9;
+  const cols = key.length > 14 ? 2 : 1;
+  const colW = (paper.w - MARGIN_MM * 2) / cols;
+  const perCol = Math.ceil(key.length / cols);
+  key.forEach((k, i) => {
+    const col = Math.floor(i / perCol);
+    const row = i % perCol;
+    const x = MARGIN_MM + 2 + col * colW;
+    const y = MARGIN_MM + 24 + row * rowH;
+    // The letter in a box, as it stands inside the pieces.
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = mm(0.3);
+    ctx.strokeRect(mm(x), mm(y - 3.2), mm(9), mm(6.4));
+    ctx.fillStyle = INK;
+    ctx.font = font(mm(3.6), 700);
+    ctx.textAlign = 'center';
+    ctx.fillText(k.letter, mm(x + 4.5), mm(y));
+    ctx.textAlign = 'left';
+    ctx.font = font(mm(3.4), 600);
+    ctx.fillText(`= ${k.text}`, mm(x + 12), mm(y));
+    ctx.font = font(mm(3), 400);
+    ctx.fillStyle = MUTED;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${k.count} ც.`, mm(x + colW - 6), mm(y));
+    ctx.textAlign = 'left';
+  });
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = mm(0.5);
+  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
+  return canvas.toDataURL('image/png');
 }

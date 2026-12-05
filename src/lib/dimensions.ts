@@ -114,6 +114,32 @@ export interface PdfVisibility {
   smallNuts: boolean;
 }
 
+/**
+ * How the PDF writes a piece's size (the user, 2026-12-05): where - inside the
+ * piece, beside it on a leader, either as it fits, or a short letter inside it
+ * with "A = 300 × 90" on a page of its own - and in what form.
+ */
+export type SizeMode = 'mixed' | 'inside' | 'beside' | 'labels';
+/** "300 × 75" (height × width, the default) or just "75". */
+export type SizeFormat = 'hw' | 'w';
+
+export interface PdfSizes {
+  sizeMode: SizeMode;
+  sizeFormat: SizeFormat;
+}
+
+export const DEFAULT_PDF_SIZES: PdfSizes = { sizeMode: 'mixed', sizeFormat: 'hw' };
+
+export function normalizePdfSizes(raw: unknown): PdfSizes {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    sizeMode: (['mixed', 'inside', 'beside', 'labels'] as const).includes(r.sizeMode as SizeMode)
+      ? (r.sizeMode as SizeMode)
+      : DEFAULT_PDF_SIZES.sizeMode,
+    sizeFormat: r.sizeFormat === 'w' ? 'w' : 'hw',
+  };
+}
+
 export const DEFAULT_PDF_VISIBILITY: PdfVisibility = {
   wall: true,
   line: false,
