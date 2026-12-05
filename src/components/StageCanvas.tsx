@@ -827,7 +827,13 @@ export function StageCanvas() {
       // Rods one above the other are one thing on the plan: take them all.
       const piece = s.pieces.find((p) => p.id === id);
       const stack = piece ? rodStackOf(piece, s.pieces, new Map(s.materials.map((m) => [m.id, m]))) : [];
-      if (stack.length > 1) s.setSelection(stack.map((p) => p.id));
+      // A template dropped in (or a column from the კოლონა button) is one
+      // object (the user, 2026-12-05): any piece of it picks the whole drop,
+      // so a stray click and drag moves all of it. Ctrl + click still takes
+      // a single piece out of it to change.
+      const drop = piece?.tplInst ? s.pieces.filter((p) => p.tplInst === piece.tplInst).map((p) => p.id) : [];
+      if (drop.length > 1) s.setSelection(drop);
+      else if (stack.length > 1) s.setSelection(stack.map((p) => p.id));
       else s.select(id);
     }
 
