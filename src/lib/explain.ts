@@ -18,6 +18,8 @@ import { placedWalers, soloPanels, walerTotals } from './walers';
 export interface Factor {
   text: string;
   tip: string;
+  /** 'rule' - a per-part formula or per-place multiplier; 'count' - read off the plan. Picks the chip colour. */
+  kind: 'rule' | 'count';
 }
 
 export interface ExplainLine {
@@ -54,12 +56,14 @@ export function explainArea(
       factors: [
         {
           text: `${width} × ${num(h)}`,
+          kind: 'rule',
           tip: inner
             ? `ზოგადი ფორმულა თითო ${m.name}-ის დასათვლელად: ორივე ფეხი ეხება ბეტონს - ${m.w} + ${m.w} სმ = ${num((2 * m.w) / 100)} მ სიგანე × ${m.h} სმ = ${num(h)} მ სიმაღლე`
             : `ზოგადი ფორმულა თითო ${m.name}-ის დასათვლელად: სიგანე ${m.w} სმ = ${num(m.w / 100)} მ × სიმაღლე ${m.h} სმ = ${num(h)} მ`,
         },
         {
           text: `× ${n}`,
+          kind: 'count',
           tip: `ეს ${m.name} ნახაზში სულ ${n}-ია, ამიტომ წერია ${n}`,
         },
       ],
@@ -133,9 +137,10 @@ export function explainAmounts(
         factors: [
           {
             text: `${g.places}`,
+            kind: 'count',
             tip: `ნახაზზე (ზემოდან ხედში) ${g.places} ${placeWord}ა, სადაც ${name} დგას`,
           },
-          { text: `× ${g.each}`, tip: eachTip(kind, g.each) },
+          { text: `× ${g.each}`, tip: eachTip(kind, g.each), kind: 'rule' },
         ],
         result: `${g.places * g.each} ც.`,
       });
