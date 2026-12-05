@@ -24,19 +24,30 @@ import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, kin
 /** Which kinds ავტომატურად თავიდან დასმა puts back - remembered on this machine. */
 const KINDS_KEY = 'kubi.boltResetKinds';
 
+/**
+ * What the reset puts down unless told otherwise (the user, 2026-12-05):
+ * everything but the ვოლერები - set by hand, "99 percent" of the time - and
+ * the დგარი, which has no rule to place it by; both stay in the list to tick.
+ */
+const RESET_DEFAULT: KindsOn = { ...EVERY_KIND, walers: false, props: false };
+
 function loadKinds(): KindsOn {
   try {
     const raw = localStorage.getItem(KINDS_KEY);
-    if (raw) return { ...EVERY_KIND, ...(JSON.parse(raw) as Partial<KindsOn>) };
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<KindsOn> & { v2?: boolean };
+      // A choice saved before these defaults takes them once.
+      return saved.v2 ? { ...RESET_DEFAULT, ...saved } : { ...EVERY_KIND, ...saved, walers: false, props: false };
+    }
   } catch {
-    // Storage that is blocked or holds something else: every kind, as new.
+    // Storage that is blocked or holds something else: the defaults.
   }
-  return EVERY_KIND;
+  return RESET_DEFAULT;
 }
 
 function saveKinds(kinds: KindsOn) {
   try {
-    localStorage.setItem(KINDS_KEY, JSON.stringify(kinds));
+    localStorage.setItem(KINDS_KEY, JSON.stringify({ ...kinds, v2: true }));
   } catch {
     // Not remembered this time - the choice still applies until the page reloads.
   }
