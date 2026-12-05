@@ -321,6 +321,8 @@ export function parseLayoutFile(text: string): ParsedLayout {
       ...(r.auto === true ? { auto: true as const } : {}),
       // Which template drop it came from - priced as a set in the export.
       ...(typeof r.tpl === 'string' && typeof r.tplInst === 'string' ? { tpl: r.tpl, tplInst: r.tplInst } : {}),
+      // How many the mark stands for (Piece.qty).
+      ...(typeof r.qty === 'number' && r.qty > 1 ? { qty: Math.round(r.qty) } : {}),
     });
   }
 
