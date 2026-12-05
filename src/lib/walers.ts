@@ -1,5 +1,5 @@
 import type { Material, Piece, SketchPath } from '../types';
-import { pieceBounds, type Rect } from './geometry';
+import { pieceBounds, pieceQty, type Rect } from './geometry';
 import { faceBands } from './gap';
 
 /**
@@ -307,7 +307,7 @@ export function placedWalers(
         r.y < q.r.y + q.r.h + reach &&
         r.y + r.h > q.r.y - reach,
     );
-    out.push({ piece: p, material: m, each: by ? walersFor(by.m) : 1 });
+    out.push({ piece: p, material: m, each: (by ? walersFor(by.m) : 1) * pieceQty(p) });
   }
   return out;
 }

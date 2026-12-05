@@ -1,5 +1,6 @@
 import type { Category, DrawingDoc, Material, Piece } from '../types';
 import { boltQuantities, isCountedPart } from './quantities';
+import { pieceQty } from './geometry';
 import type { KindsOn } from './boltKinds';
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories';
 import { isLinear, lengthCm } from './geometry';
@@ -139,7 +140,7 @@ export function buildBom(
       orphanPieces++;
       continue;
     }
-    used.set(p.materialId, (used.get(p.materialId) ?? 0) + 1);
+    used.set(p.materialId, (used.get(p.materialId) ?? 0) + pieceQty(p));
   }
 
   const groups: BomGroup[] = [];

@@ -1,5 +1,6 @@
 import type { Material, Piece } from '../types';
 import { boltInfoOf } from './boltInfo';
+import { pieceQty } from './geometry';
 import { boltTotals } from './boltMarks';
 import type { KindsOn } from './boltKinds';
 import { connectorMaterial, fullHeadTotals, isRod, rodSizes } from './bolts';
@@ -59,7 +60,7 @@ export function boltQuantities(
   else
     for (const p of pieces) {
       const m = byId.get(p.materialId);
-      if (m && isRod(m)) add(m, 1);
+      if (m && isRod(m)) add(m, pieceQty(p));
     }
 
   add(first(isNut, 'acc-nut-washer'), totals.nuts);
@@ -71,7 +72,7 @@ export function boltQuantities(
   // დგარი და თავი: real pieces, one each - by which one.
   for (const p of pieces) {
     const m = byId.get(p.materialId);
-    if (m?.category === 'post') add(m, 1);
+    if (m?.category === 'post') add(m, pieceQty(p));
   }
 
   // ვოლერი by size, and what each one takes.
@@ -89,7 +90,7 @@ export function boltQuantities(
   let smallPlaced = 0;
   for (const p of pieces) {
     const m = byId.get(p.materialId);
-    if (m && isSmallNutPart(m)) smallPlaced += placedHeadCount(p, m, pieces, byId);
+    if (m && isSmallNutPart(m)) smallPlaced += pieceQty(p); // dragged in just to be counted (2026-12-05): its own amount
   }
   // Hand-placed half heads are spots too (kindSpots keeps them): counted once.
   add(first(isHalfHeadPart, 'rod-40-half-head'), cc.halfHead);

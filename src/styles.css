@@ -7085,3 +7085,9 @@ kbd {
 .docs-actions .btn.primary {
   flex: 1;
 }
+
+.palette-kit {
+  margin: 2px 10px 6px;
+  width: calc(100% - 20px);
+  justify-content: center;
+}

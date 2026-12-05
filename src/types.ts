@@ -115,6 +115,12 @@ export interface Piece {
    * them; "nothing is added by itself, only from the ჭანჭიკები menu").
    */
   fresh?: true;
+  /**
+   * How many this one mark stands for (the user, 2026-12-05: "drag 100 დგარი
+   * into the project"): one symbol put anywhere, even hidden, and the lists
+   * and the PDF count it this many times. Absent is 1.
+   */
+  qty?: number;
 }
 
 /** Everything a material needs except its identity flags. */

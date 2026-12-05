@@ -13,12 +13,12 @@ import { totalStock } from '../inventory';
 
 describe('seed catalog', () => {
   it('has the 41 Du materials and the 4 ჭანჭიკი parts the count names', () => {
-    expect(createSeedMaterials()).toHaveLength(47);
+    expect(createSeedMaterials()).toHaveLength(49);
   });
 
   it('gives every material a unique id', () => {
     const ids = createSeedMaterials().map((m) => m.id);
-    expect(new Set(ids).size).toBe(47);
+    expect(new Set(ids).size).toBe(49);
   });
 
   it('keeps the documented sizes', () => {

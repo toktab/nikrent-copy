@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { createElement, type ReactElement } from 'react';
+import { pieceQty } from './geometry';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { DrawingDoc, Material, MeasureLine, Piece, SketchPath } from '../types';
@@ -439,12 +440,12 @@ function legendEntries(
 
   // Materials, by category then name, each with how many.
   const counts = new Map<string, number>();
-  for (const { material } of content.pieces) {
+  for (const { material, piece } of content.pieces) {
     // A ჭანჭიკი, ვოლერი or შტირი has its own row below at its real quantity;
     // listed here as well, the hand-placed 40 სმ heads showed twice - once as
     // "3" marks and once as the worked-out "15" (the user's picture, 2026-12-05).
-    if (boltKindOf(material) || isCountedPart(material)) continue;
-    counts.set(material.id, (counts.get(material.id) ?? 0) + 1);
+    if ((boltKindOf(material) || isCountedPart(material)) && material.category !== 'post') continue;
+    counts.set(material.id, (counts.get(material.id) ?? 0) + pieceQty(piece));
   }
   const used = [...counts.keys()]
     .map((id) => byId.get(id))
@@ -541,9 +542,7 @@ function legendEntries(
     if (vis.crocodiles && totals.crocodiles > 0) {
       out.push({ sample: 'ნიან.', label: 'ნიანგი (ჩამკეტი რეგულირებადი)', note: 'პანელი - ჩაკერება - პანელი; 300-ზე 4, 150 / 90-ზე 2', count: pcs(totals.crocodiles) });
     }
-    if (vis.props && totals.props > 0) {
-      out.push({ sample: 'დგ.', label: 'დგარი და თავი', note: 'პატარა - 150 / 90-ზე, დიდი - 300-ზე; ცალმხრივ პანელზე', count: pcs(totals.props) });
-    }
+    // The დგარი's parts are listed one by one above, each its own row (2026-12-05).
     if (vis.frogs && totals.frogs > 0) {
       out.push({ sample: 'ბაყ.', label: 'ბაყაყი (სამაგრი ფიქსი)', note: 'პანელი - პანელი; 300-ზე 4, 150 / 90-ზე 2', count: pcs(totals.frogs) });
     }

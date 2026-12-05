@@ -318,8 +318,9 @@ function retiredDocuments<T extends { pieces: Piece[] }>(documents: T[]): T[] {
 
 /** Built-ins renamed by the user: a saved catalog with the old name takes the new one. */
 const BUILTIN_RENAMES: Array<{ id: string; from: string; to: string }> = [
-  { id: 'post-100', from: 'დგარი 100', to: 'დგარი და თავი - პატარა (150 / 90)' },
-  { id: 'post-200', from: 'დგარი 200', to: 'დგარი და თავი - დიდი (300)' },
+  // Back to the parts they are (2026-12-05): the თავი is an object of its own now.
+  { id: 'post-100', from: 'დგარი და თავი - პატარა (150 / 90)', to: 'დგარი 100' },
+  { id: 'post-200', from: 'დგარი და თავი - დიდი (300)', to: 'დგარი 200' },
   { id: 'acc-latch-adjustable', from: 'ჩამკეტი რეგულირებადი', to: 'ნიანგი (ჩამკეტი რეგულირებადი)' },
   // Not შტირი at all - კონექტორები (the user, 2026-11-16).
   {
@@ -863,6 +864,10 @@ export interface EditorState {
   updateMaterial: (id: string, draft: MaterialDraft) => void;
   /** Set one part's weight, kg - open to editors as well as admins (migration 0016). */
   setMaterialWeight: (id: string, kg: number) => void;
+  /** How many each selected mark stands for (Piece.qty); 1 clears it. */
+  setSelectedQty: (qty: number) => void;
+  /** Put a whole დგარი down at a point: ძირი, 100, 200 and two თავი, as one object. */
+  addPostKit: (x: number, y: number) => void;
   deleteMaterial: (id: string, cascade: boolean) => void;
   setStock: (id: string, warehouseId: string, quantity: number) => void;
   /** one quantity for every material in one warehouse - the admin's test "500 each" */
@@ -2924,6 +2929,40 @@ export const useEditorStore = create<EditorState>()(
         },
 
         /** Editing a material updates every placed piece of that type live. */
+        setSelectedQty: (qty) =>
+          commit((s) => {
+            const picked = new Set(s.selectedIds);
+            const n = Math.max(1, Math.round(qty));
+            return {
+              pieces: s.pieces.map((p) => {
+                if (!picked.has(p.id)) return p;
+                if (n === 1) {
+                  const { qty: _q, ...rest } = p;
+                  return rest;
+                }
+                return { ...p, qty: n };
+              }),
+            };
+          }),
+
+        addPostKit: (x, y) =>
+          commit((s) => {
+            const has = (id: string) => s.materials.some((m) => m.id === id);
+            const parts = ['post-base', 'post-100', 'post-200', 'post-head', 'post-head'].filter(has);
+            if (!parts.length) return {};
+            // One object, like a template drop: picked and moved together.
+            const inst = uid('ti');
+            const made: Piece[] = parts.map((materialId, i) => ({
+              id: uid(),
+              materialId,
+              x: x + i * 14,
+              y,
+              rot: 0,
+              tplInst: inst,
+            }));
+            return { pieces: [...s.pieces, ...made], selectedIds: made.map((p) => p.id), selectedSketchIds: [] };
+          }),
+
         setMaterialWeight: (id, kg) =>
           commit((s) => ({
             materials: s.materials.map((m) => (m.id === id ? { ...m, weight: Math.max(0, kg) } : m)),

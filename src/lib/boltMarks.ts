@@ -1,5 +1,6 @@
 import type { Material, Piece } from '../types';
 import { EVERY_KIND, type KindsOn } from './boltKinds';
+import { pieceQty } from './geometry';
 import { placedWalers, soloPanels, WALER_RODS_EACH } from './walers';
 import { cornerConnectorSpots } from './cornerConnectors';
 import { isConnector, isPanelHolder, normalizeRot, planW } from './geometry';
@@ -124,13 +125,13 @@ export function boltTotals(
     rods: rodCount(pieces, byId),
     nuts: nutCount(pieces, byId),
     latches: latchCount(pieces, byId),
-    holders: pieces.filter((p) => {
+    holders: pieces.reduce((n, p) => {
       const m = byId.get(p.materialId);
-      return !!m && isPanelHolder(m);
-    }).length,
+      return n + (m && isPanelHolder(m) ? pieceQty(p) : 0);
+    }, 0),
     crocodiles: clampTotal(pieces, byId, isCrocodile),
     frogs: clampTotal(pieces, byId, isFrog),
-    props: pieces.filter((p) => byId.get(p.materialId)?.category === 'post').length,
+    props: pieces.reduce((n, p) => n + (byId.get(p.materialId)?.category === 'post' ? pieceQty(p) : 0), 0),
   };
 }
 
@@ -139,7 +140,7 @@ function clampTotal(pieces: Piece[], byId: Map<string, Material>, is: (m: Materi
   let n = 0;
   for (const p of pieces) {
     const m = byId.get(p.materialId);
-    if (m && is(m)) n += clampEach(p, m, pieces, byId);
+    if (m && is(m)) n += clampEach(p, m, pieces, byId) * pieceQty(p);
   }
   return n;
 }

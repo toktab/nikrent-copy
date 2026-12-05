@@ -487,3 +487,8 @@ export function nextGridLine(pos: number, delta: number): number {
     ? Math.floor(pos / step + eps) * step + step
     : Math.ceil(pos / step - eps) * step - step;
 }
+
+/** How many a placed mark stands for - its own amount, or 1 (Piece.qty). */
+export function pieceQty(p: { qty?: number }): number {
+  return typeof p.qty === 'number' && Number.isFinite(p.qty) && p.qty > 0 ? Math.round(p.qty) : 1;
+}
