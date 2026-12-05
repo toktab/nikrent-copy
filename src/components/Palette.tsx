@@ -108,6 +108,21 @@ export function Palette() {
               ჭანჭიკები
               <span className="cat-count">{bolts.length}</span>
             </div>
+            {/* The whole დგარი at once - its parts as one object (2026-12-05). */}
+            <button
+              type="button"
+              className="btn small palette-kit"
+              title="ძირი + დგარი 100 + დგარი 200 + 2 თავი - ერთ ობიექტად, ეკრანის შუაში. ნებისმიერ ადგილას დადე და დამალე - ითვლება."
+              onClick={() => {
+                const s = useEditorStore.getState();
+                s.addPostKit(
+                  Math.round((s.stageW / 2 - s.panX) / s.zoom / 5) * 5,
+                  Math.round((s.stageH / 2 - s.panY) / s.zoom / 5) * 5,
+                );
+              }}
+            >
+              <Icon name="plus" size={12} /> დგარი - სრული კომპლექტი
+            </button>
             {bolts.map((m) => (
               <PaletteRow key={`bolt:${m.id}`} material={m} used={used.get(m.id) ?? 0} simple={simple} />
             ))}

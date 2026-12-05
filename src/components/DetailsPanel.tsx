@@ -114,6 +114,10 @@ export function DetailsPanel() {
           <span className="k">დასმულია</span>
           <OriginField pieces={selectedPieces} />
         </div>
+        <div className="kv">
+          <span className="k" title="რამდენ ცალს ნიშნავს თითო მონიშნული ნიშანი">რაოდენობა (თითო ნიშანი)</span>
+          <QtyField pieces={selectedPieces} />
+        </div>
         {[...counts.entries()].map(([materialId, n]) => {
           const m = materials.find((x) => x.id === materialId);
           if (!m) return null;
@@ -183,6 +187,19 @@ export function DetailsPanel() {
       <div className="kv">
         <span className="k">წონა (ერთის)</span>
         <WeightField material={material} />
+      </div>
+      <div className="kv">
+        <span className="k" title="რამდენ ცალს ნიშნავს ეს ერთი ნიშანი ნახაზზე - სიაში და PDF-ში ამდენად ითვლება">
+          რაოდენობა (ეს ნიშანი)
+        </span>
+        <QtyField pieces={[piece]} />
+      </div>
+      <div className="kv">
+        <span className="k">სიმაღლე</span>
+        <span>
+          {material.h} სმ
+          {(piece.z ?? 0) > 0 ? ` · ძირიდან ${Math.round(piece.z ?? 0)} სმ` : ''}
+        </span>
       </div>
 
       {actions}
@@ -774,6 +791,45 @@ function WeightField({ material }: { material: Material }) {
         aria-label="ერთის წონა, კგ"
       />{' '}
       კგ
+    </span>
+  );
+}
+
+/**
+ * How many one mark stands for (Piece.qty, the user, 2026-12-05): a დგარი or a
+ * ბარაშკა dragged anywhere - even hidden - to be counted 100 times on the list
+ * and the PDF. For several marks at once, all take the number typed.
+ */
+function QtyField({ pieces }: { pieces: Array<{ qty?: number }> }) {
+  const setSelectedQty = useEditorStore((s) => s.setSelectedQty);
+  const [draft, setDraft] = useState<string | null>(null);
+  const values = [...new Set(pieces.map((p) => p.qty ?? 1))];
+  const shown = values.length === 1 ? String(values[0]) : '';
+  const save = () => {
+    if (draft === null) return;
+    const n = Number(draft.trim());
+    if (draft.trim() && Number.isFinite(n) && n >= 1) setSelectedQty(n);
+    setDraft(null);
+  };
+  return (
+    <span className="weight-field">
+      <input
+        type="number"
+        min={1}
+        step={1}
+        value={draft ?? shown}
+        placeholder={values.length > 1 ? 'სხვადასხვა' : '1'}
+        onWheel={keepWheelOffNumber}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') setDraft(null);
+        }}
+        style={{ width: 70, textAlign: 'right' }}
+        aria-label="რაოდენობა"
+      />{' '}
+      ც.
     </span>
   );
 }

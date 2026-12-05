@@ -15,7 +15,7 @@ import {
   WidthType,
 } from 'docx';
 import type { DrawingDoc, Material } from '../types';
-import type { PdfVisibility } from './dimensions';
+import type { PdfSizes, PdfVisibility } from './dimensions';
 import { fmtNum, sizeLabel, type Bom } from './bom';
 import { fmtGel, type PriceSummary } from './prices';
 import { isCountedPart } from './quantities';
@@ -52,6 +52,7 @@ export interface DocxExportOptions {
   scale: number;
   visibility: PdfVisibility;
   scales?: Record<string, number>;
+  sizes?: PdfSizes;
   bom: Bom | null;
   prices: PriceSummary | null;
 }
@@ -306,6 +307,7 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
         scale: options.scale,
         visibility: { ...vis, legend: false, titleBlock: false },
         scales: options.scales,
+        sizes: options.sizes,
       })
     : null;
 
@@ -332,6 +334,37 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
     ];
     if (vis.titleBlock) children.push(titleBlock(doc, drawing.scale, sheet));
     const key = vis.legend ? legendTable(sheetLegendRows(doc, materials, vis)) : null;
+    // The size letters' key, when sizes are written as A, B … (2026-12-05).
+    if (drawing.letterKey.length) {
+      children.push(
+        new Paragraph({
+          children: [t('ზომების აღნიშვნები', { bold: true, size: 11 })],
+          spacing: { before: 200, after: 60 },
+          keepNext: true,
+          pageBreakBefore: true,
+        }),
+        table([
+          new TableRow({
+            tableHeader: true,
+            children: [
+              cell('ასო', { fill: BAND, bold: true, width: 10 }),
+              cell('ზომა - ელემენტი', { fill: BAND, bold: true, width: 74 }),
+              cell('რაოდ.', { fill: BAND, bold: true, width: 16, align: AlignmentType.RIGHT }),
+            ],
+          }),
+          ...drawing.letterKey.map(
+            (k) =>
+              new TableRow({
+                children: [
+                  cell(k.letter, { bold: true }),
+                  cell(k.text),
+                  cell(`${k.count} ც.`, { align: AlignmentType.RIGHT }),
+                ],
+              }),
+          ),
+        ]),
+      );
+    }
     if (key) {
       // Kept with its table: on its own at the foot of the sheet it was a
       // heading over nothing, its rows on the next page.

@@ -1,5 +1,6 @@
 import type { Category, DrawingDoc, Material, Piece } from '../types';
 import { boltQuantities, isCountedPart } from './quantities';
+import { pieceQty } from './geometry';
 import type { KindsOn } from './boltKinds';
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories';
 import { isLinear, lengthCm } from './geometry';
@@ -17,6 +18,8 @@ export interface BomRow {
   material: Material;
   /** how many of this material are placed on the current drawing */
   used: number;
+  /** what was counted, when an amount typed in for the drawing replaced it */
+  counted?: number;
   /** owned across every warehouse */
   stock: number;
   /** what this drawing may draw on (owned less other active jobs) − used; negative means shortage */
@@ -72,7 +75,11 @@ export interface Bom {
  * neither a length nor an area means anything for it.
  */
 export function unitLengthM(m: Material): number {
-  return m.category === 'acc' ? 0 : lengthCm(m) / 100;
+  // A length means something for a bar or a beam, and for the faces' height;
+  // never for a fitting - 130 კონექტორები came out as "10.40 მ" (2026-12-05).
+  if (m.category === 'acc') return 0;
+  if (m.category === 'corner' && m.shape !== 'L') return 0;
+  return lengthCm(m) / 100;
 }
 
 /**
@@ -81,7 +88,21 @@ export function unitLengthM(m: Material): number {
  * profile, not a face, and accessories have neither.
  */
 export function unitAreaM2(m: Material): number {
-  return isLinear(m) || m.category === 'acc' ? 0 : (m.w * m.h) / 10000;
+  // Only what forms the concrete face counts (the user, 2026-12-05): every
+  // panel, every ჩაკერება and every შიდა კუთხე - nothing else, not a გარე
+  // კუთხე, a კონექტორი or a დგარი.
+  if (m.category === 'panel' || m.category === 'filler') return (m.w * m.h) / 10000;
+  if (isInnerCornerMaterial(m)) {
+    // Both legs face the concrete: a 20 × 20 profile is 0.2 + 0.2 = 0.4 m
+    // wide, times its height - 0.4 × 3 for a 300 (it was 0.2 × 3).
+    return (2 * m.w * m.h) / 10000;
+  }
+  return 0;
+}
+
+/** A შიდა კუთხე profile. */
+export function isInnerCornerMaterial(m: Material): boolean {
+  return m.category === 'corner' && m.shape === 'L' && m.name.includes('შიდა');
 }
 
 /**
@@ -109,6 +130,8 @@ export function buildBom(
 ): Bom {
   const byId = new Map(materials.map((m) => [m.id, m]));
   const real = kinds ? boltQuantities(pieces, byId, materials, kinds) : null;
+  // Amounts typed in for this drawing win over the counted ones (DrawingInfo.qtyOverrides).
+  const overrides = documents.find((d) => d.id === activeDocId)?.info?.qtyOverrides ?? {};
   const commitments: Map<string, Commitment> = documents.length
     ? commitmentsByMaterial(documents, activeDocId)
     : new Map();
@@ -121,7 +144,7 @@ export function buildBom(
       orphanPieces++;
       continue;
     }
-    used.set(p.materialId, (used.get(p.materialId) ?? 0) + 1);
+    used.set(p.materialId, (used.get(p.materialId) ?? 0) + pieceQty(p));
   }
 
   const groups: BomGroup[] = [];
@@ -142,7 +165,9 @@ export function buildBom(
 
     for (const m of materials) {
       if (m.category !== category) continue;
-      const count = real && isCountedPart(m) ? (real.get(m.id) ?? 0) : (used.get(m.id) ?? 0);
+      const counted = real && isCountedPart(m) ? (real.get(m.id) ?? 0) : (used.get(m.id) ?? 0);
+      const set = overrides[m.id];
+      const count = typeof set === 'number' && Number.isFinite(set) && set >= 0 ? set : counted;
       if (count === 0) continue; // BOM only lists what is actually used
 
       const rowLength = count * unitLengthM(m);
@@ -157,6 +182,7 @@ export function buildBom(
       rows.push({
         material: m,
         used: count,
+        ...(count !== counted ? { counted } : {}),
         stock,
         remaining: free - count,
         committed: commitment.committed,

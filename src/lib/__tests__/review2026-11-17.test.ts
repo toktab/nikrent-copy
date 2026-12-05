@@ -47,3 +47,14 @@ describe('grid alignment on open (2026-11-17)', () => {
     expect(c).toBe(conn);
   });
 });
+
+import { soloPanels } from '../walers';
+
+describe('nothing is worked out for a piece put down since the reset (2026-12-05)', () => {
+  it('a fresh panel with nothing facing it gets no waler until the reset clears the flag', () => {
+    const fresh: Piece = { id: 'f', materialId: 'panel-60x300', x: 0, y: 0, rot: 0, fresh: true };
+    expect(soloPanels([fresh], byId)).toHaveLength(0);
+    const { fresh: _f, ...settled } = fresh;
+    expect(soloPanels([settled], byId)).toHaveLength(1);
+  });
+});

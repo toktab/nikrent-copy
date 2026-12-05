@@ -50,8 +50,11 @@ const SEEDS: Seed[] = [
   // ---- Posts ---------------------------------------------------------------
   // დგარი და თავი - a ჭანჭიკი kind since 2026-11-07: the small one for a 150
   // or 90 panel, the big one for a 300.
-  ['post-100', 'დგარი და თავი - პატარა (150 / 90)', 'post', 10, 100, 'line'],
-  ['post-200', 'დგარი და თავი - დიდი (300)', 'post', 10, 200, 'line'],
+  // The დგარი is parts (the user, 2026-12-05): a ძირი, a 100 and a 200 one
+  // on the other, and a თავი on each - every one its own object. These two
+  // are the 100 and the 200; the ძირი and the თავი are at the end of the list.
+  ['post-100', 'დგარი 100', 'post', 10, 100, 'line'],
+  ['post-200', 'დგარი 200', 'post', 10, 200, 'line'],
 
   // ---- Fillers -------------------------------------------------------------
   ['filler-5x150', 'ჩაკერება 5*150', 'filler', 5, 150, 'rect'],
@@ -94,6 +97,11 @@ const SEEDS: Seed[] = [
   // 20 cm a 60, up to 40 a 90, thicker a 100). At the end, like every new one,
   // so the order old files count by is kept.
   ['rod-90', 'ჭანჭიკი (შტირი 0,90 სმ)', 'rod', 90, 3, 'line'],
+  // The short 45 (the user, 2026-12-05): 45 × 90, 0.405 მ². At the end, so the
+  // order old files count by is kept.
+  ['panel-45x090', 'პანელი 45*090', 'panel', 45, 90, 'rect'],
+  ['post-base', 'დგარის ძირი', 'post', 20, 20, 'rect'],
+  ['post-head', 'დგარის თავი', 'post', 12, 12, 'rect'],
 ];
 
 /** Du panels are always 9 cm thick. */

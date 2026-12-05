@@ -38,7 +38,7 @@ export function DrawingInfoDialog() {
   }, [pieces]);
   const rows = bom.groups.flatMap((g) =>
     g.rows
-      .filter((r) => r.used > 0)
+      .filter((r) => r.used > 0 || r.counted !== undefined)
       .map((r) => ({ group: isCountedPart(r.material) ? 'ჭანჭიკები' : g.label, row: r })),
   );
   const kinds = rows.length;
@@ -99,8 +99,15 @@ export function DrawingInfoDialog() {
                   <span className="menu-note"> · {group}</span>
                 </td>
                 <td>
-                  <b>{row.used}</b>
-                  {isCountedPart(row.material) && (marks.get(row.material.id) ?? 0) !== row.used && (
+                  <AmountCell
+                    materialId={row.material.id}
+                    value={row.used}
+                    counted={row.counted ?? row.used}
+                  />
+                  {row.counted !== undefined && (
+                    <span className="menu-note"> (დათვლილი {row.counted})</span>
+                  )}
+                  {row.counted === undefined && isCountedPart(row.material) && (marks.get(row.material.id) ?? 0) !== row.used && (
                     <span className="menu-note"> (ნახაზზე {marks.get(row.material.id) ?? 0} ნიშანი)</span>
                   )}
                 </td>
@@ -117,5 +124,46 @@ export function DrawingInfoDialog() {
         </table>
       )}
     </Modal>
+  );
+}
+
+/**
+ * A product's amount, typed over what was counted (the user, 2026-12-05: edit
+ * the amounts before the PDF). Kept with the drawing; the list, ნაშთი, the PDF
+ * and the Word file all take it. The counted number back clears it.
+ */
+function AmountCell({ materialId, value, counted }: { materialId: string; value: number; counted: number }) {
+  const setDrawingInfo = useEditorStore((s) => s.setDrawingInfo);
+  const overrides = useEditorStore(
+    (s) => s.documents.find((d) => d.id === s.activeDocId)?.info?.qtyOverrides,
+  );
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = () => {
+    if (draft === null) return;
+    const n = Number(draft.trim());
+    setDraft(null);
+    if (!draft.trim() || !Number.isFinite(n) || n < 0) return;
+    const next = { ...(overrides ?? {}) };
+    if (Math.round(n) === counted) delete next[materialId];
+    else next[materialId] = Math.round(n);
+    setDrawingInfo({ qtyOverrides: next });
+  };
+  const changed = value !== counted;
+  return (
+    <input
+      className={`amount-cell${changed ? ' changed' : ''}`}
+      type="number"
+      min={0}
+      step={1}
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+      title={changed ? `ხელით შეცვლილი - დათვლილია ${counted}. ${counted} ჩაწერე დასაბრუნებლად.` : 'შეცვალე - PDF-ში ეს რაოდენობა ჩაიწერება'}
+      aria-label="რაოდენობა"
+    />
   );
 }

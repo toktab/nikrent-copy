@@ -107,6 +107,20 @@ export interface Piece {
    */
   tpl?: string;
   tplInst?: string;
+  /**
+   * Put down (by hand, a fill, a template, a paste) since the last
+   * "ავტომატურად თავიდან დასმა". Nothing is worked out for it - no ვოლერი, no
+   * შტირი, no corner connector - until that button is pressed again (the
+   * user, 2026-12-05: panels added to test a template brought walers with
+   * them; "nothing is added by itself, only from the ჭანჭიკები menu").
+   */
+  fresh?: true;
+  /**
+   * How many this one mark stands for (the user, 2026-12-05: "drag 100 დგარი
+   * into the project"): one symbol put anywhere, even hidden, and the lists
+   * and the PDF count it this many times. Absent is 1.
+   */
+  qty?: number;
 }
 
 /** Everything a material needs except its identity flags. */
@@ -226,6 +240,12 @@ export interface DrawingPrices {
 
 export interface DrawingInfo {
   clientName?: string;
+  /**
+   * Amounts set by hand for this drawing, by material id (the user,
+   * 2026-12-05: "edit the amount of some objects before getting the PDF").
+   * They replace the counted number in the list, ნაშთი and the PDF.
+   */
+  qtyOverrides?: Record<string, number>;
   prices?: DrawingPrices;
   /** which ჭანჭიკი kinds this drawing has on - see lib/boltKinds.ts; absent, none */
   bolts?: Partial<Record<string, boolean>>;
@@ -343,6 +363,7 @@ export type DialogState =
   | { kind: 'display-settings' }
   | { kind: 'settings' }
   | { kind: 'drawing-info' }
+  | { kind: 'calc' }
   | { kind: 'remaining' }
   | { kind: 'project'; docId: string }
   | { kind: 'export'; tab: 'pdf' | 'json' }

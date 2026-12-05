@@ -341,6 +341,12 @@ export function Header() {
               <Icon name="sheet" size={16} />
             </button>
           </Tooltip>
+          {/* How every area and amount is counted, line by line (2026-12-05). */}
+          <Tooltip label="დათვლა" reason="ფართობი და რაოდენობები - როგორ ითვლება">
+            <button className="btn icon" onClick={() => openDialog({ kind: 'calc' })} aria-label="დათვლა">
+              <Icon name="array" />
+            </button>
+          </Tooltip>
         </div>
 
         <ProblemsButton />

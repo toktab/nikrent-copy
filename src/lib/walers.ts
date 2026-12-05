@@ -1,5 +1,5 @@
 import type { Material, Piece, SketchPath } from '../types';
-import { pieceBounds, type Rect } from './geometry';
+import { pieceBounds, pieceQty, type Rect } from './geometry';
 import { faceBands } from './gap';
 
 /**
@@ -98,6 +98,8 @@ export function soloPanels(pieces: Piece[], byId: Map<string, Material>, sketch:
     // A waler taken off this panel by hand (selected and deleted) - see
     // `Piece.boltsOff`; ავტომატურად თავიდან დასმა puts it back.
     if (a.p.boltsOff?.includes(WALER_OFF)) continue;
+    // Put down since the last reset: nothing is worked out for it (Piece.fresh).
+    if (a.p.fresh) continue;
     const aLo = a.across ? a.r.x : a.r.y;
     const aHi = a.across ? a.r.x + a.r.w : a.r.y + a.r.h;
     const aNear = a.across ? a.r.y : a.r.x;
@@ -305,7 +307,7 @@ export function placedWalers(
         r.y < q.r.y + q.r.h + reach &&
         r.y + r.h > q.r.y - reach,
     );
-    out.push({ piece: p, material: m, each: by ? walersFor(by.m) : 1 });
+    out.push({ piece: p, material: m, each: (by ? walersFor(by.m) : 1) * pieceQty(p) });
   }
   return out;
 }

@@ -1,5 +1,6 @@
 import type { Category, Material, Piece } from '../types';
 import { CATEGORY_ORDER, categoryLabel } from '../data/categories';
+import { pieceQty } from './geometry';
 import { boltQuantities, isCountedPart } from './quantities';
 import type { KindsOn } from './boltKinds';
 import { OPEN_YARD, availableFor, totalStock, type StockView } from './inventory';
@@ -84,7 +85,7 @@ export function remainingRows(
   const counts = new Map<string, number>();
   // A piece whose material has left the catalog has no stock row to count
   // against; the bill of materials already reports those.
-  for (const p of pieces) counts.set(p.materialId, (counts.get(p.materialId) ?? 0) + 1);
+  for (const p of pieces) counts.set(p.materialId, (counts.get(p.materialId) ?? 0) + pieceQty(p));
   if (opts.kinds) {
     const byId = new Map(materials.map((m) => [m.id, m]));
     const real = boltQuantities(pieces, byId, materials, opts.kinds);

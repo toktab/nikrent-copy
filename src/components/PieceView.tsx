@@ -55,9 +55,11 @@ export const PieceView = memo(function PieceView({
   // Placed by hand, not by the fill (`Piece.auto`): a dot in its corner, so
   // what the architect set himself reads apart from what was filled in.
   const hand = !kind && !piece.auto ? ' hand' : '';
+  // Flashing after a find (findPieces).
+  const found = useEditorStore((s) => s.foundIds.includes(piece.id));
   return (
     <div
-      className={`piece${kind}${hand}${selected ? ' selected' : ''}${overlapping ? ' overlap' : ''}`}
+      className={`piece${kind}${hand}${selected ? ' selected' : ''}${overlapping ? ' overlap' : ''}${found ? ' found' : ''}`}
       data-piece-id={piece.id}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, overflow: scale !== 1 ? 'visible' : undefined }}
       onPointerDown={(e) => onPointerDown(e, piece.id)}

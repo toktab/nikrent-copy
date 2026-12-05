@@ -111,7 +111,7 @@ import {
 } from '../lib/objectVisibility';
 import { materializeBolts, replacePieces, type SelectTarget } from '../lib/replace';
 import { choiceFromVariant, type Variant } from '../lib/fillOptions';
-import { DEFAULT_LAYOUT_FILTERS, normalizeLayoutFilters, type LayoutFilters } from '../lib/layoutSolver';
+import { DEFAULT_LAYOUT_FILTERS, EDITOR_LAYOUT_FILTERS, normalizeLayoutFilters, type LayoutFilters } from '../lib/layoutSolver';
 import {
   isElevation,
   projectPiece,
@@ -127,6 +127,9 @@ import {
   LENGTH_KINDS,
   normalizeLengthVisibility,
   normalizePdfVisibility,
+  normalizePdfSizes,
+  DEFAULT_PDF_SIZES,
+  type PdfSizes,
   type LengthKind,
   type LengthVisibility,
   type PdfVisibility,
@@ -185,6 +188,9 @@ const DRAG_THRESHOLD_PX = 3;
  */
 const EDGE_SNAP_PX = 12;
 
+/** True while "ავტომატურად თავიდან დასმა" commits - its pieces are not fresh (Piece.fresh). */
+let boltingNow = false;
+
 /** Settings that belong to one person on one machine, not to the company. */
 const PREF_KEYS = [
   'zoom',
@@ -198,6 +204,7 @@ const PREF_KEYS = [
   'showLengths',
   'lengthVisibility',
   'pdfVisibility',
+  'pdfSizes',
   'pdfSheet',
   'pdfScale',
   'jsonExport',
@@ -315,8 +322,9 @@ function retiredDocuments<T extends { pieces: Piece[] }>(documents: T[]): T[] {
 
 /** Built-ins renamed by the user: a saved catalog with the old name takes the new one. */
 const BUILTIN_RENAMES: Array<{ id: string; from: string; to: string }> = [
-  { id: 'post-100', from: 'დგარი 100', to: 'დგარი და თავი - პატარა (150 / 90)' },
-  { id: 'post-200', from: 'დგარი 200', to: 'დგარი და თავი - დიდი (300)' },
+  // Back to the parts they are (2026-12-05): the თავი is an object of its own now.
+  { id: 'post-100', from: 'დგარი და თავი - პატარა (150 / 90)', to: 'დგარი 100' },
+  { id: 'post-200', from: 'დგარი და თავი - დიდი (300)', to: 'დგარი 200' },
   { id: 'acc-latch-adjustable', from: 'ჩამკეტი რეგულირებადი', to: 'ნიანგი (ჩამკეტი რეგულირებადი)' },
   // Not შტირი at all - კონექტორები (the user, 2026-11-16).
   {
@@ -444,6 +452,8 @@ export interface EditorState {
   lengthVisibility: Record<LengthKind, LengthVisibility>;
   /** what the printed sheet shows - see `PdfVisibility` */
   pdfVisibility: PdfVisibility;
+  /** where and how the PDF writes piece sizes (dimensions.ts PdfSizes) */
+  pdfSizes: PdfSizes;
   /** the paper the drawing is exported on */
   pdfSheet: SheetSize;
   /** the scale it is printed at; 0 = ავტომატური, fitted to the sheet */
@@ -630,6 +640,13 @@ export interface EditorState {
   zoomAt: (factor: number, screenX: number, screenY: number) => void;
   zoomBy: (factor: number) => void;
   fitToContent: () => void;
+  /**
+   * Find pieces: select them, frame them on screen and make them flash (the
+   * user, 2026-12-05: "show really highlighted where auto put them").
+   */
+  findPieces: (ids: string[]) => void;
+  /** pieces flashing after a find, cleared after a few seconds */
+  foundIds: string[];
   resetView: () => void;
 
   // ── actions: selection ──
@@ -789,6 +806,7 @@ export interface EditorState {
   setShowLengths: (on: boolean) => void;
   setLengthVisibility: (kind: LengthKind, visibility: LengthVisibility) => void;
   setPdfVisibility: (patch: Partial<PdfVisibility>) => void;
+  setPdfSizes: (patch: Partial<PdfSizes>) => void;
   /** the screen table, the master switch and the measured-line settings */
   resetScreenDisplay: () => void;
   resetPdfVisibility: () => void;
@@ -860,6 +878,10 @@ export interface EditorState {
   updateMaterial: (id: string, draft: MaterialDraft) => void;
   /** Set one part's weight, kg - open to editors as well as admins (migration 0016). */
   setMaterialWeight: (id: string, kg: number) => void;
+  /** How many each selected mark stands for (Piece.qty); 1 clears it. */
+  setSelectedQty: (qty: number) => void;
+  /** Put a whole დგარი down at a point: ძირი, 100, 200 and two თავი, as one object. */
+  addPostKit: (x: number, y: number) => void;
   deleteMaterial: (id: string, cascade: boolean) => void;
   setStock: (id: string, warehouseId: string, quantity: number) => void;
   /** one quantity for every material in one warehouse - the admin's test "500 each" */
@@ -1159,6 +1181,15 @@ export const useEditorStore = create<EditorState>()(
         set((s) => {
           const patch = fn(s);
           if (!Object.keys(patch).length) return {};
+          // Every piece that is new on the drawing - whatever put it there -
+          // is "fresh": nothing is worked out for it until the ჭანჭიკები
+          // menu's reset (see Piece.fresh). The reset itself is the exception.
+          if (patch.pieces && !boltingNow) {
+            const had = new Set(s.pieces.map((p) => p.id));
+            if (patch.pieces.some((p) => !had.has(p.id) && !p.fresh)) {
+              patch.pieces = patch.pieces.map((p) => (had.has(p.id) || p.fresh ? p : { ...p, fresh: true as const }));
+            }
+          }
           return {
             ...syncDoc(s, patch),
             past: [...s.past, snap(s)].slice(-HISTORY_LIMIT),
@@ -1186,6 +1217,7 @@ export const useEditorStore = create<EditorState>()(
         measureReopened: null,
         selectedMeasureId: null,
         selectedMark: null,
+        foundIds: [],
         penPerimeter: 'free',
         penPoints: [],
         penRedo: [],
@@ -1211,6 +1243,7 @@ export const useEditorStore = create<EditorState>()(
         showLengths: true,
         lengthVisibility: { ...DEFAULT_LENGTH_VISIBILITY },
         pdfVisibility: { ...DEFAULT_PDF_VISIBILITY },
+        pdfSizes: { ...DEFAULT_PDF_SIZES },
         pdfSheet: 'A4',
         pdfScale: 0,
         jsonExport: { ...DEFAULT_JSON_EXPORT },
@@ -1239,7 +1272,7 @@ export const useEditorStore = create<EditorState>()(
         panelDepth: DEFAULT_PANEL_DEPTH_CM,
         simpleMode: false,
         fillDefaults: { height: 300, includeCorners: true },
-        layoutFilters: { ...DEFAULT_LAYOUT_FILTERS },
+        layoutFilters: { ...DEFAULT_LAYOUT_FILTERS, ...EDITOR_LAYOUT_FILTERS },
         wallThickness: null,
         tourSeen: false,
         showSketch: true,
@@ -1359,6 +1392,31 @@ export const useEditorStore = create<EditorState>()(
               panY: pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2,
             };
           }),
+
+        findPieces: (ids) => {
+          set((s) => {
+            const want = new Set(ids);
+            const found = s.pieces.filter((p) => want.has(p.id));
+            if (!found.length) return { foundIds: [] };
+            const byId = new Map(s.materials.map((m) => [m.id, m]));
+            const b = projectedContentBounds(found, byId, s.surfaceView);
+            const view: Partial<EditorState> = {};
+            if (b) {
+              const pad = 90;
+              // Not closer than 2x: a single disc framed alone fills the screen.
+              const zoom = Math.min(
+                2,
+                MAX_ZOOM,
+                Math.max(MIN_ZOOM, Math.min((s.stageW - 2 * pad) / Math.max(b.w, 1), (s.stageH - 2 * pad) / Math.max(b.h, 1))),
+              );
+              view.zoom = zoom;
+              view.panX = pad - b.x * zoom + (s.stageW - 2 * pad - b.w * zoom) / 2;
+              view.panY = pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2;
+            }
+            return { ...view, selectedIds: found.map((p) => p.id), selectedSketchIds: [], foundIds: found.map((p) => p.id) };
+          });
+          setTimeout(() => set({ foundIds: [] }), 6000);
+        },
 
         resetView: () => set({ ...DEFAULT_VIEW }),
 
@@ -2578,6 +2636,7 @@ export const useEditorStore = create<EditorState>()(
           set((s) => ({ lengthVisibility: { ...s.lengthVisibility, [kind]: visibility } })),
         setPdfVisibility: (patch) =>
           set((s) => ({ pdfVisibility: normalizePdfVisibility({ ...s.pdfVisibility, ...patch }) })),
+        setPdfSizes: (patch) => set((s) => ({ pdfSizes: normalizePdfSizes({ ...s.pdfSizes, ...patch }) })),
         resetScreenDisplay: () =>
           set({
             showLengths: true,
@@ -2757,9 +2816,17 @@ export const useEditorStore = create<EditorState>()(
           // Never the ბეტონზე სამაგრი: placed by hand, it is neither taken away nor
           // brought onto the drawing by a reset (the user, 2026-11-07).
           const chosen: KindsOn = { ...EVERY_KIND, ...kinds, holders: false };
+          boltingNow = true;
+          try {
           commit((s) => {
             const byId = new Map(s.materials.map((m) => [m.id, m]));
-            let pieces = resetBolts(s.pieces, byId, chosen);
+            // Everything on the drawing is worked out from now on - nothing is fresh.
+            const settled = s.pieces.map((p) => {
+              if (!p.fresh) return p;
+              const { fresh: _f, ...rest } = p;
+              return rest;
+            });
+            let pieces = resetBolts(settled, byId, chosen);
             // Connectors are never there by themselves: this is what puts them
             // on the joints the rule names - see `connectorCount`.
             if (chosen.connectors) pieces = materializeBolts(pieces, byId, s.materials, 'connectors', uid).pieces;
@@ -2770,6 +2837,9 @@ export const useEditorStore = create<EditorState>()(
             const left = new Set(pieces.map((p) => p.id));
             return { pieces, selectedIds: s.selectedIds.filter((id) => left.has(id)) };
           });
+          } finally {
+            boltingNow = false;
+          }
           // ...and every kind it put back is on the drawing from now on - this
           // is the one thing that brings ჭანჭიკები onto a drawing at all.
           set((s) => ({
@@ -2901,6 +2971,40 @@ export const useEditorStore = create<EditorState>()(
         },
 
         /** Editing a material updates every placed piece of that type live. */
+        setSelectedQty: (qty) =>
+          commit((s) => {
+            const picked = new Set(s.selectedIds);
+            const n = Math.max(1, Math.round(qty));
+            return {
+              pieces: s.pieces.map((p) => {
+                if (!picked.has(p.id)) return p;
+                if (n === 1) {
+                  const { qty: _q, ...rest } = p;
+                  return rest;
+                }
+                return { ...p, qty: n };
+              }),
+            };
+          }),
+
+        addPostKit: (x, y) =>
+          commit((s) => {
+            const has = (id: string) => s.materials.some((m) => m.id === id);
+            const parts = ['post-base', 'post-100', 'post-200', 'post-head', 'post-head'].filter(has);
+            if (!parts.length) return {};
+            // One object, like a template drop: picked and moved together.
+            const inst = uid('ti');
+            const made: Piece[] = parts.map((materialId, i) => ({
+              id: uid(),
+              materialId,
+              x: x + i * 14,
+              y,
+              rot: 0,
+              tplInst: inst,
+            }));
+            return { pieces: [...s.pieces, ...made], selectedIds: made.map((p) => p.id), selectedSketchIds: [] };
+          }),
+
         setMaterialWeight: (id, kg) =>
           commit((s) => ({
             materials: s.materials.map((m) => (m.id === id ? { ...m, weight: Math.max(0, kg) } : m)),
@@ -3369,6 +3473,7 @@ export const useEditorStore = create<EditorState>()(
             objectVisibility: normalizeObjectVisibility(saved.objectVisibility),
             panelDepth: normalizePanelDepth(saved.panelDepth),
             pdfVisibility: normalizePdfVisibility(saved.pdfVisibility),
+            pdfSizes: normalizePdfSizes(saved.pdfSizes),
             pdfSheet: normalizeSheetSize(saved.pdfSheet),
             pdfScale: normalizePdfScale(saved.pdfScale),
             jsonExport: normalizeJsonExport(saved.jsonExport),
@@ -3419,6 +3524,7 @@ export const useEditorStore = create<EditorState>()(
           objectVisibility: normalizeObjectVisibility(saved.objectVisibility),
           panelDepth: normalizePanelDepth(saved.panelDepth),
           pdfVisibility: normalizePdfVisibility(saved.pdfVisibility),
+          pdfSizes: normalizePdfSizes(saved.pdfSizes),
           pdfSheet: normalizeSheetSize(saved.pdfSheet),
           pdfScale: normalizePdfScale(saved.pdfScale),
           jsonExport: normalizeJsonExport(saved.jsonExport),

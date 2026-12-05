@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
 import { EVERY_KIND, type KindKey, type KindsOn } from '../lib/boltKinds';
 import { boltGroups, type BoltGroup } from '../lib/boltMarks';
+import { boltInfoOf } from '../lib/boltInfo';
 import { Menu, MenuItem, MenuLabel, MenuSep } from './Menu';
 import { Icon } from './Icon';
 import { ClampShape, ConnectorGlyph, NutGlyph, RING, WingShape } from './BoltLayer';
@@ -24,19 +25,30 @@ import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, kin
 /** Which kinds ავტომატურად თავიდან დასმა puts back - remembered on this machine. */
 const KINDS_KEY = 'kubi.boltResetKinds';
 
+/**
+ * What the reset puts down unless told otherwise (the user, 2026-12-05):
+ * everything but the ვოლერები - set by hand, "99 percent" of the time - and
+ * the დგარი, which has no rule to place it by; both stay in the list to tick.
+ */
+const RESET_DEFAULT: KindsOn = { ...EVERY_KIND, walers: false, props: false };
+
 function loadKinds(): KindsOn {
   try {
     const raw = localStorage.getItem(KINDS_KEY);
-    if (raw) return { ...EVERY_KIND, ...(JSON.parse(raw) as Partial<KindsOn>) };
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<KindsOn> & { v2?: boolean };
+      // A choice saved before these defaults takes them once.
+      return saved.v2 ? { ...RESET_DEFAULT, ...saved } : { ...EVERY_KIND, ...saved, walers: false, props: false };
+    }
   } catch {
-    // Storage that is blocked or holds something else: every kind, as new.
+    // Storage that is blocked or holds something else: the defaults.
   }
-  return EVERY_KIND;
+  return RESET_DEFAULT;
 }
 
 function saveKinds(kinds: KindsOn) {
   try {
-    localStorage.setItem(KINDS_KEY, JSON.stringify(kinds));
+    localStorage.setItem(KINDS_KEY, JSON.stringify({ ...kinds, v2: true }));
   } catch {
     // Not remembered this time - the choice still applies until the page reloads.
   }
@@ -234,7 +246,7 @@ export function BoltsButton() {
         }
         onClick={() => setKindOn('walers', !on.walers)}
       >
-        <span className={`bolts-kind${on.walers ? '' : ' off'}`}>
+        <span className={`bolts-kind${on.walers || walers.walers > 0 ? '' : ' off'}`}>
           <svg className="walers-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <rect x="0.5" y="4.5" width="13" height="5" rx="1.5" />
             <circle cx="4" cy="7" r="1.2" />
@@ -284,7 +296,7 @@ export function BoltsButton() {
         }
         onClick={() => setKindOn('halfHead', !on.halfHead)}
       >
-        <span className={`bolts-kind${on.halfHead ? '' : ' off'}`}>
+        <span className={`bolts-kind${on.halfHead || cc.halfHead > 0 ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
             <ConnectorGlyph cx={0} cy={0} r={6.2} px={0.5} label="" head="half" ring={RING.halfHead} />
           </svg>
@@ -308,11 +320,15 @@ export function BoltsButton() {
         }
         onClick={() => setKindOn('fullHead', !on.fullHead)}
       >
-        <span className={`bolts-kind${on.fullHead ? '' : ' off'}`}>
+        {/* Looked switched off while its count still showed (the user's first
+            picture, 2026-12-05): the walers' own 40 სმ heads count with the
+            kind off. A row with anything counted is drawn on, and says why. */}
+        <span className={`bolts-kind${on.fullHead || fullGroups.length > 0 ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
             <ConnectorGlyph cx={0} cy={0} r={6.2} px={0.5} label="" head="full" ring={RING.fullHead} />
           </svg>
           {FULL_HEAD_NAME}
+          {!on.fullHead && fullGroups.length > 0 && <span className="bolts-included"> - ვოლერებიდან / ხელით</span>}
         </span>
       </MenuItem>
       {/* ბარაშკა პატარა: its own kind (the user, 2026-11-08) - one on each
@@ -394,10 +410,11 @@ export function BoltsButton() {
             <rect x="2.5" y="11.5" width="9" height="2" fill="#4a525c" />
             <path d="M 8.5 5.5 H 11 V 7.5 H 8.5" fill="none" stroke="#163f78" strokeWidth="0.9" />
           </svg>
-          დგარი და თავი
+          დგარი
         </span>
       </MenuItem>
       <MenuSep />
+      <FindRow />
       <div className="bolts-reset-row">
         <MenuItem
           icon="reset"
@@ -490,5 +507,49 @@ function HardwareIcon() {
       <rect x="5.5" y="1" width="5" height="14" rx="2.5" />
       <rect x="1" y="5.5" width="14" height="5" rx="2.5" />
     </svg>
+  );
+}
+
+/**
+ * მოძებნა (the user, 2026-12-05): every ჭანჭიკი put on the drawing - by the
+ * reset or by hand - by kind; a click selects them all, frames them and makes
+ * them flash, so it is plain where they went.
+ */
+function FindRow() {
+  const pieces = useEditorStore((s) => s.pieces);
+  const materials = useEditorStore((s) => s.materials);
+  const findPieces = useEditorStore((s) => s.findPieces);
+  const kinds = useMemo(() => {
+    const byId = new Map(materials.map((m) => [m.id, m]));
+    const by = new Map<string, { name: string; ids: string[] }>();
+    for (const p of pieces) {
+      const m = byId.get(p.materialId);
+      if (!m || !(boltInfoOf(m) !== null || m.category === 'waler')) continue;
+      const had = by.get(m.id) ?? { name: m.name, ids: [] };
+      had.ids.push(p.id);
+      by.set(m.id, had);
+    }
+    return [...by.values()].sort((a, b) => b.ids.length - a.ids.length);
+  }, [pieces, materials]);
+  if (!kinds.length) return null;
+  return (
+    <div className="bolts-find">
+      <div className="bolts-find-head">
+        <Icon name="search" size={13} /> მოძებნე ნახაზზე
+      </div>
+      <div className="bolts-find-chips">
+        {kinds.map((k) => (
+          <button
+            key={k.name}
+            type="button"
+            className="bolts-find-chip"
+            title={`${k.name} - ${k.ids.length} ნიშანი: მოინიშნება და აციმციმდება`}
+            onClick={() => findPieces(k.ids)}
+          >
+            {k.name.length > 26 ? `${k.name.slice(0, 25)}…` : k.name} <b>{k.ids.length}</b>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
