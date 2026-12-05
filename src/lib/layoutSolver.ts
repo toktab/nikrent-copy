@@ -76,7 +76,16 @@ export interface LayoutFilters {
    * takes (the user, 2026-10-23). Off, a panel with no twin is dear but can lose.
    */
   rodsFirst: boolean;
+  /** set once the editor's defaults of 2026-12-05 have been applied to saved filters */
+  v2?: boolean;
 }
+
+/**
+ * What the editor starts with (the user, 2026-12-05): a panel may run past the
+ * START of a free line end - "გასცდეს დასაწყისში". The library default below
+ * stays "none", which is what the solver's own tests are written against.
+ */
+export const EDITOR_LAYOUT_FILTERS: Partial<LayoutFilters> = { overhangEnds: 'start', v2: true };
 
 export const DEFAULT_LAYOUT_FILTERS: LayoutFilters = {
   overhangEnds: 'none',
@@ -93,7 +102,10 @@ export const DEFAULT_LAYOUT_FILTERS: LayoutFilters = {
 
 /** Anything saved - junk included - as usable filters. */
 export function normalizeLayoutFilters(value: unknown): LayoutFilters {
-  const saved = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  // Filters saved before the editor's new defaults take them once; a choice
+  // made after that is kept.
+  const saved = raw.v2 === true ? raw : { ...raw, ...EDITOR_LAYOUT_FILTERS };
   const d = DEFAULT_LAYOUT_FILTERS;
   const widths = (v: unknown) =>
     Array.isArray(v) ? v.filter((w): w is number => typeof w === 'number' && w > 0) : [];
@@ -112,6 +124,7 @@ export function normalizeLayoutFilters(value: unknown): LayoutFilters {
     keepPlaced: typeof saved.keepPlaced === 'boolean' ? saved.keepPlaced : d.keepPlaced,
     fewer300: typeof saved.fewer300 === 'boolean' ? saved.fewer300 : d.fewer300,
     rodsFirst: typeof saved.rodsFirst === 'boolean' ? saved.rodsFirst : d.rodsFirst,
+    v2: true,
   };
 }
 

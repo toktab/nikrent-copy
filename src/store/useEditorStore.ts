@@ -111,7 +111,7 @@ import {
 } from '../lib/objectVisibility';
 import { materializeBolts, replacePieces, type SelectTarget } from '../lib/replace';
 import { choiceFromVariant, type Variant } from '../lib/fillOptions';
-import { DEFAULT_LAYOUT_FILTERS, normalizeLayoutFilters, type LayoutFilters } from '../lib/layoutSolver';
+import { DEFAULT_LAYOUT_FILTERS, EDITOR_LAYOUT_FILTERS, normalizeLayoutFilters, type LayoutFilters } from '../lib/layoutSolver';
 import {
   isElevation,
   projectPiece,
@@ -1239,7 +1239,7 @@ export const useEditorStore = create<EditorState>()(
         panelDepth: DEFAULT_PANEL_DEPTH_CM,
         simpleMode: false,
         fillDefaults: { height: 300, includeCorners: true },
-        layoutFilters: { ...DEFAULT_LAYOUT_FILTERS },
+        layoutFilters: { ...DEFAULT_LAYOUT_FILTERS, ...EDITOR_LAYOUT_FILTERS },
         wallThickness: null,
         tourSeen: false,
         showSketch: true,
