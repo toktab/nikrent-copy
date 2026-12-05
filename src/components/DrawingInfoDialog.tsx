@@ -6,6 +6,7 @@ import { infoSaveUnsupported } from '../lib/repo';
 import { isConfigured } from '../lib/supabase';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { FloatTip, TipChip, tipHandlers, useFloatTip, type Tip } from './TipChip';
 
 /**
  * The drawing's own details, from the button beside its name (the user,
@@ -44,9 +45,13 @@ export function DrawingInfoDialog() {
   const kinds = rows.length;
   const notSaved = isConfigured && infoSaveUnsupported();
 
+  const { tip, show } = useFloatTip();
+
   return (
     <Modal
       title={doc?.name ?? 'ნახაზი'}
+      wide
+      className="calc-modal info-modal"
       onClose={closeDialog}
       footer={
         <button className="btn primary" onClick={closeDialog}>
@@ -54,18 +59,18 @@ export function DrawingInfoDialog() {
         </button>
       }
     >
-      <div className="form-grid">
-        <label className="field span2">
-          <span>კლიენტის სახელი</span>
-          <input
-            type="text"
-            value={doc?.info?.clientName ?? ''}
-            placeholder="მაგ. შპს ..."
-            onChange={(e) => setDrawingInfo({ clientName: e.target.value })}
-            autoFocus
-          />
-        </label>
-      </div>
+      <div className="calc-eyebrow">ნახაზის ინფორმაცია</div>
+      <h2 className="calc-title">{doc?.name ?? 'ნახაზი'}</h2>
+      <label className="field info-client">
+        <span>კლიენტის სახელი</span>
+        <input
+          type="text"
+          value={doc?.info?.clientName ?? ''}
+          placeholder="მაგ. შპს ..."
+          onChange={(e) => setDrawingInfo({ clientName: e.target.value })}
+          autoFocus
+        />
+      </label>
       {notSaved && (
         <p className="alert warn" style={{ marginTop: 8 }}>
           კლიენტის სახელი სერვერზე ჯერ არ ინახება - ადმინმა უნდა გაუშვას მიგრაცია 0014.
@@ -73,56 +78,71 @@ export function DrawingInfoDialog() {
       )}
 
       <button
-        className="drawing-info-toggle"
+        className="drawing-info-toggle info-toggle"
         onClick={() => setProductsOpen(!productsOpen)}
         aria-expanded={productsOpen}
       >
-        <Icon name={productsOpen ? 'chevron-down' : 'chevron-right'} size={14} />
+        <Icon name={productsOpen ? 'chevron-down' : 'chevron-right'} size={16} />
         <b>პროდუქცია</b>
         <span className="menu-note">
           {kinds} სახეობა · {bom.totalPieces} ელემენტი
         </span>
       </button>
       {productsOpen && (
-        <table className="drawing-info-table">
-          <thead>
-            <tr>
-              <th>დასახელება</th>
-              <th>რაოდ.</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ group, row }) => (
-              <tr key={row.material.id}>
-                <td>
-                  {row.material.name}
-                  <span className="menu-note"> · {group}</span>
-                </td>
-                <td>
-                  <AmountCell
-                    materialId={row.material.id}
-                    value={row.used}
-                    counted={row.counted ?? row.used}
-                  />
-                  {row.counted !== undefined && (
-                    <span className="menu-note"> (დათვლილი {row.counted})</span>
-                  )}
-                  {row.counted === undefined && isCountedPart(row.material) && (marks.get(row.material.id) ?? 0) !== row.used && (
-                    <span className="menu-note"> (ნახაზზე {marks.get(row.material.id) ?? 0} ნიშანი)</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {!kinds && (
-              <tr>
-                <td colSpan={2} className="menu-note">
-                  ნახაზზე ჯერ არაფერი დგას.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+        <>
+          <div className="calc-legend">
+            <span className="calc-chip count plain">ნიშნები ნახაზზე</span>
+            <span className="calc-chip rule plain">პროგრამის დათვლილი</span>
+            <span className="calc-chip edit plain">ხელით შეცვლილი</span>
+          </div>
+          <div className="calc-lines" onScroll={() => show(null)}>
+            {rows.map(({ group, row }) => {
+              const m = marks.get(row.material.id) ?? 0;
+              const counted = row.counted ?? row.used;
+              const showMarks = row.counted === undefined && isCountedPart(row.material) && m !== row.used;
+              return (
+                <div className="calc-line info-line" key={row.material.id}>
+                  <div className="calc-name">
+                    {row.material.name}
+                    <span className="info-group">{group}</span>
+                  </div>
+                  <div className="calc-formula">
+                    {showMarks && (
+                      <TipChip
+                        kind="count"
+                        show={show}
+                        tip={
+                          m === 0
+                            ? `ნახაზზე ცალკე ნიშნად არ ჩანს - პროგრამამ დათვალა ნახაზის მიხედვით: სულ ${row.used}. დეტალურად ნახე დათვლაში`
+                            : `ზემოდან ხედში ნახაზზე ${m} ნიშანი ჩანს. სიმაღლეში ერთ ადგილზე რამდენიმე ცალია, ამიტომ სულ ${row.used} - დეტალურად ნახე დათვლაში`
+                        }
+                      >
+                        {m === 0 ? 'ნახაზზე არ ჩანს' : `${m} ნიშანი ნახაზზე`}
+                      </TipChip>
+                    )}
+                    {row.counted !== undefined && (
+                      <TipChip
+                        kind="rule"
+                        show={show}
+                        tip={
+                          row.counted === row.used
+                            ? `პროგრამამ ნახაზიდან დათვალა ${row.counted}`
+                            : `პროგრამამ დათვალა ${row.counted}, შენ ხელით ჩაწერე ${row.used}. ${row.counted} ჩაწერე დასაბრუნებლად`
+                        }
+                      >
+                        {`დათვლილი ${row.counted}`}
+                      </TipChip>
+                    )}
+                    <AmountCell materialId={row.material.id} value={row.used} counted={counted} show={show} />
+                  </div>
+                </div>
+              );
+            })}
+            {!kinds && <p className="calc-empty">ნახაზზე ჯერ არაფერი დგას.</p>}
+          </div>
+        </>
       )}
+      <FloatTip tip={tip} />
     </Modal>
   );
 }
@@ -132,7 +152,17 @@ export function DrawingInfoDialog() {
  * the amounts before the PDF). Kept with the drawing; the list, ნაშთი, the PDF
  * and the Word file all take it. The counted number back clears it.
  */
-function AmountCell({ materialId, value, counted }: { materialId: string; value: number; counted: number }) {
+function AmountCell({
+  materialId,
+  value,
+  counted,
+  show,
+}: {
+  materialId: string;
+  value: number;
+  counted: number;
+  show: (t: Tip | null) => void;
+}) {
   const setDrawingInfo = useEditorStore((s) => s.setDrawingInfo);
   const overrides = useEditorStore(
     (s) => s.documents.find((d) => d.id === s.activeDocId)?.info?.qtyOverrides,
@@ -157,12 +187,15 @@ function AmountCell({ materialId, value, counted }: { materialId: string; value:
       step={1}
       value={draft ?? String(value)}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={save}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') setDraft(null);
       }}
-      title={changed ? `ხელით შეცვლილი - დათვლილია ${counted}. ${counted} ჩაწერე დასაბრუნებლად.` : 'შეცვალე - PDF-ში ეს რაოდენობა ჩაიწერება'}
+      {...tipHandlers(changed ? `ხელით შეცვლილი - დათვლილია ${counted}. ${counted} ჩაწერე დასაბრუნებლად.` : 'შეცვალე - PDF-ში ეს რაოდენობა ჩაიწერება', show)}
+      onBlur={() => {
+        show(null);
+        save();
+      }}
       aria-label="რაოდენობა"
     />
   );
