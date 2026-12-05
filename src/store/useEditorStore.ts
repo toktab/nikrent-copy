@@ -50,7 +50,6 @@ import {
 import { makeMaterialId, uid } from '../lib/ids';
 import { snapPost } from '../lib/posts';
 import { isCrocodile, isFrog, snapClamp } from '../lib/clamps';
-import { isFullHeadPart, isHalfHeadPart } from '../lib/cornerConnectors';
 import { DEFAULT_WAREHOUSE, normalizeStock, withStockIn } from '../lib/inventory';
 import { planColumn } from '../lib/columnWizard';
 import {
@@ -1449,17 +1448,13 @@ export const useEditorStore = create<EditorState>()(
           if (m && isPanelHolder(m) && !s.boltsShown.holders) {
             set({ boltsShown: { ...s.boltsShown, holders: true }, showBolts: true });
           }
-          // A ვოლერი put down by hand is counted with the worked-out ones: their kind comes on.
-          if (m && m.category === 'waler') {
-            const doc = s.documents.find((d) => d.id === s.activeDocId);
-            if (!normalizeKindsOn(doc?.info?.bolts).walers) s.setKindOn('walers', true);
-          }
-          // A 40 სმ head put down by hand brings its kind onto the drawing, so it counts.
-          if (m && (isHalfHeadPart(m) || isFullHeadPart(m))) {
-            const kind = isHalfHeadPart(m) ? 'halfHead' : 'fullHead';
-            const doc = s.documents.find((d) => d.id === s.activeDocId);
-            if (!normalizeKindsOn(doc?.info?.bolts)[kind]) s.setKindOn(kind, true);
-          }
+          // Nothing else. A ვოლერი or a 40 სმ head put down by hand used to
+          // switch its whole kind on, and with it every worked-out one -
+          // walers appeared behind every lone panel (the user, 2026-12-05:
+          // placing by hand never adds anything; only ავტომატურად თავიდან
+          // დასმა does). A hand-placed one is counted whether its kind is on
+          // or not - see `fullHeadTotals`, `walerTotals` callers and
+          // `kindSpots`.
         },
 
         setSelectedAuto: (auto) =>

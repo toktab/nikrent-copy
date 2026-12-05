@@ -293,6 +293,20 @@ export interface CornerConnectorTotals {
   innerGroups: Array<{ places: number; each: number }>;
 }
 
+/**
+ * The spots the drawing counts: a worked-out one only when its kind is on, a
+ * hand-placed one always - putting a piece down never switches a kind on, so
+ * it never brings the worked-out ones with it (the user, 2026-12-05).
+ */
+export function kindSpots(
+  spots: CornerConnectorSpot[],
+  on: { cornerConnectors: boolean; halfHead: boolean; innerConnectors: boolean },
+): CornerConnectorSpot[] {
+  return spots.filter(
+    (s) => s.placed || (s.inner ? on.innerConnectors : s.filler === 10 ? on.halfHead : on.cornerConnectors),
+  );
+}
+
 export function cornerConnectorTotals(spots: CornerConnectorSpot[]): CornerConnectorTotals {
   const grouped = (list: CornerConnectorSpot[]) => {
     const by = new Map<number, number>();

@@ -9,6 +9,7 @@ import {
   cornerConnectorTotals,
   isHalfHeadPart,
   isSmallNutPart,
+  kindSpots,
   placedHeadCount,
   smallNutTotals,
 } from './cornerConnectors';
@@ -45,7 +46,7 @@ export function boltQuantities(
 
   const totals = boltTotals(pieces, byId, on);
   const spots = cornerConnectorSpots(pieces, byId);
-  const cc = cornerConnectorTotals(spots);
+  const cc = cornerConnectorTotals(kindSpots(spots, on));
 
   // კონექტორი 25 სმ: the T-joint ones and the corner ones are one part (2026-11-07).
   add(
@@ -83,16 +84,15 @@ export function boltQuantities(
   // The two 40 სმ heads and the small ბარაშკა.
   add(
     materials.find((m) => m.id === 'corner-connector-40'),
-    fullHeadTotals(pieces, byId, { fullHead: on.fullHead, walers: on.walers }).total,
+    fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).total,
   );
-  let halfPlaced = 0;
   let smallPlaced = 0;
   for (const p of pieces) {
     const m = byId.get(p.materialId);
-    if (m && isHalfHeadPart(m)) halfPlaced += placedHeadCount(p, m, pieces, byId);
     if (m && isSmallNutPart(m)) smallPlaced += placedHeadCount(p, m, pieces, byId);
   }
-  add(first(isHalfHeadPart, 'rod-40-half-head'), (on.halfHead ? cc.halfHead : 0) + halfPlaced);
+  // Hand-placed half heads are spots too (kindSpots keeps them): counted once.
+  add(first(isHalfHeadPart, 'rod-40-half-head'), cc.halfHead);
   const small = on.smallNuts ? smallNutTotals(spots, pieces, byId).total : smallPlaced;
   add(first(isSmallNutPart, 'acc-small-barashka'), small);
 

@@ -25,7 +25,7 @@ import { normalizeKindsOn } from './boltKinds';
 import { findCornerRods, fullHeadTotals } from './bolts';
 import { frogsAtOuterCorners } from './clamps';
 import { smallNutTotals } from './cornerConnectors';
-import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, FULL_HEAD_NAME, HALF_HEAD_NAME, INNER_CONNECTOR_NAME, SMALL_NUT_NAME } from './cornerConnectors';
+import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, kindSpots, FULL_HEAD_NAME, HALF_HEAD_NAME, INNER_CONNECTOR_NAME, SMALL_NUT_NAME } from './cornerConnectors';
 import { CONNECTOR_R_CM, SheetSvg, type LegendIcon, type PlacedIcon, type SheetDrawing } from '../components/PdfSheetSvg';
 
 export type { SheetSize };
@@ -505,15 +505,16 @@ function legendEntries(
       });
     }
     // The worked-out ვოლერები - behind every panel with nothing facing it.
-    const walers = walerTotals(soloPanels(doc.pieces, byId), placedWalers(doc.pieces, byId));
+    // Worked out only with the kind on; the ones put down by hand always (2026-12-05).
     const on = normalizeKindsOn(doc.info?.bolts);
-    if (on.walers && vis.walers && walers.walers > 0) {
+    const walers = walerTotals(on.walers ? soloPanels(doc.pieces, byId) : [], placedWalers(doc.pieces, byId));
+    if (vis.walers && walers.walers > 0) {
       out.push({ sample: 'ვოლ.', label: 'ვოლერი', note: '300-ზე 3, 150 / 90-ზე 2 - ცალმხრივ პანელზე', count: pcs(walers.walers) });
 
       out.push({ sample: 'ჩას.', label: WALER_LOCK_NAME, note: 'თითო შტირზე', count: pcs(walers.locks) });
     }
     // ...and the კუთხის კონექტორი 25 სმ at outside corners closed with a ჩ5.
-    const cc = cornerConnectorTotals(cornerConnectorSpots(doc.pieces, byId));
+    const cc = cornerConnectorTotals(kindSpots(cornerConnectorSpots(doc.pieces, byId), on));
     // (the corner connectors are in the კონექტორი row above)
     const small = smallNutTotals(cornerConnectorSpots(doc.pieces, byId), doc.pieces, byId);
     if (on.smallNuts && vis.smallNuts && small.total > 0) {
@@ -521,13 +522,13 @@ function legendEntries(
     }
     // At inside corners and on the walers - one part, one row (2026-11-08).
     const fullHead = fullHeadTotals(doc.pieces, byId, {
-      fullHead: on.fullHead && vis.fullHead,
+      fullHead: vis.fullHead,
       walers: on.walers && vis.walers,
     }).total;
     if (fullHead > 0) {
       out.push({ icon: { type: 'connector', kind: 'tee', head: 'full' }, label: FULL_HEAD_NAME, note: 'შიდა კუთხის ფეხთან (300-ზე 5, 150 / 90-ზე 2) და ვოლერზე 2', count: pcs(fullHead) });
     }
-    if (on.halfHead && vis.halfHead && cc.halfHead > 0) {
+    if (vis.halfHead && cc.halfHead > 0) {
       out.push({ icon: { type: 'connector', kind: 'tee', head: 'half' }, label: HALF_HEAD_NAME, note: 'გარე კუთხე ჩ10-ით - 300-ზე 5, 150 / 90-ზე 2', count: pcs(cc.halfHead) });
     }
     if (vis.crocodiles && totals.crocodiles > 0) {
