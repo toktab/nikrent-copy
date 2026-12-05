@@ -104,7 +104,7 @@ export interface SheetResult {
    * Pages after the sheet, each a PNG the sheet's size (the user, 2026-12-05:
    * the key and the size letters "MUST" be on pages of their own).
    */
-  pages: Array<{ dataUrl: string; title: string }>;
+  pages: Array<{ dataUrl: string; title: string; /** where the writing ends, mm from the top */ bottom: number }>;
   /** with the letters choice: which letter stands for which size */
   letterKey: Array<{ letter: string; text: string; count: number }>;
   sheet: SheetSize;
@@ -323,12 +323,19 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
   ctx.lineWidth = mm(0.5);
   ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
 
+  // The key and the size letters: each a page of its own, or with the compact
+  // choice the letters under the key when there is room (2026-12-05).
   const pages: SheetResult['pages'] = [];
+  const compact = sizes.infoPages === 'compact';
+  let lettersDone = false;
   if (legendLayout) {
-    pages.push({ title: 'პირობითი აღნიშვნები', dataUrl: await legendPage(legendLayout, paper, pxPerMm, drawing, mm) });
+    const page = await legendPage(legendLayout, paper, pxPerMm, drawing, mm, compact ? letterKey : []);
+    pages.push({ title: 'პირობითი აღნიშვნები', dataUrl: page.dataUrl, bottom: page.bottom });
+    lettersDone = page.withLetters;
   }
-  if (letterKey.length) {
-    pages.push({ title: 'ზომების აღნიშვნები', dataUrl: letterPage(letterKey, paper, pxPerMm) });
+  if (letterKey.length && !lettersDone) {
+    const page = letterPage(letterKey, paper, pxPerMm);
+    pages.push({ title: 'ზომების აღნიშვნები', dataUrl: page.dataUrl, bottom: page.bottom });
   }
 
   return { dataUrl: canvas.toDataURL('image/png'), sheet, scale, rescaled, pages, letterKey };
@@ -1255,6 +1262,10 @@ export async function exportDrawingToPdf(
   if (bom || prices) {
     // html2canvas is only needed for the list, so it loads only when one is asked for.
     const { appendBomPages } = await import('./pdfExport');
+    // Compact (2026-12-05): the list goes on under the last information page,
+    // in columns the width of an A4 page, on sheets the drawing's size.
+    const compact = options.sizes?.infoPages === 'compact';
+    const last = sheet?.pages[sheet.pages.length - 1];
     await appendBomPages(
       pdf,
       {
@@ -1266,6 +1277,7 @@ export async function exportDrawingToPdf(
         prices,
       },
       Boolean(sheet),
+      compact && sheet ? { startY: last ? last.bottom + 8 : null } : undefined,
     );
   }
 
@@ -1324,19 +1336,37 @@ export function pieceSizeText(m: Material, format: PdfSizes['sizeFormat']): stri
 }
 
 /** The key on a page of its own, the sheet's size - its icons drawn as on the sheet. */
-async function legendPage(
-  layout: NonNullable<ReturnType<typeof layoutLegend>>,
-  paper: { w: number; h: number },
-  pxPerMm: number,
-  drawing: SheetDrawing,
-  mm: (v: number) => number,
-): Promise<string> {
+/** A blank white page the sheet's size, to draw an information page on. */
+function blankPage(paper: { w: number; h: number }, pxPerMm: number) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(paper.w * pxPerMm);
   canvas.height = Math.round(paper.h * pxPerMm);
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return { canvas, ctx };
+}
+
+function pageBorder(ctx: CanvasRenderingContext2D, paper: { w: number; h: number }, mm: (v: number) => number) {
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = mm(0.5);
+  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
+}
+
+/**
+ * The key on a page of its own. With the compact choice (2026-12-05) the size
+ * letters go on under it when they fit, so two short lists take one sheet.
+ * Says where the writing ends, mm from the top, for the list to go on from.
+ */
+async function legendPage(
+  layout: NonNullable<ReturnType<typeof layoutLegend>>,
+  paper: { w: number; h: number },
+  pxPerMm: number,
+  drawing: SheetDrawing,
+  mm: (v: number) => number,
+  letters: SheetResult['letterKey'] = [],
+): Promise<{ dataUrl: string; bottom: number; withLetters: boolean }> {
+  const { canvas, ctx } = blankPage(paper, pxPerMm);
   const top = MARGIN_MM + 4;
   const innerW = paper.w - MARGIN_MM * 2;
   const icons: PlacedIcon[] = [];
@@ -1362,41 +1392,49 @@ async function legendPage(
   const [image] = await Promise.all([svgImage(svg), fontsReady()]);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   drawLegend(ctx, layout, MARGIN_MM, top, innerW, mm);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = mm(0.5);
-  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
-  return canvas.toDataURL('image/png');
+  let bottom = top + layout.h;
+  const lettersTop = bottom + 8;
+  const withLetters = letters.length > 0 && lettersTop + letterKeyHeight(letters) <= paper.h - MARGIN_MM;
+  if (withLetters) bottom = drawLetterKey(ctx, letters, paper, mm, lettersTop);
+  pageBorder(ctx, paper, mm);
+  return { dataUrl: canvas.toDataURL('image/png'), bottom, withLetters };
 }
 
-/** "A = 300 × 90 - პანელი 90*300 · 12 ც." - the letters choice's key, a page of its own. */
-function letterPage(
+const LETTER_ROW_MM = 9;
+const LETTER_HEAD_MM = 24;
+
+function letterColumns(key: SheetResult['letterKey']) {
+  const cols = key.length > 14 ? 2 : 1;
+  return { cols, perCol: Math.ceil(key.length / cols) };
+}
+
+/** How tall the letters' key is, mm. */
+function letterKeyHeight(key: SheetResult['letterKey']): number {
+  return LETTER_HEAD_MM + letterColumns(key).perCol * LETTER_ROW_MM;
+}
+
+/** "A = 300 × 90 - პანელი 90*300 · 12 ც." from `top` down; returns where it ends, mm. */
+function drawLetterKey(
+  ctx: CanvasRenderingContext2D,
   key: SheetResult['letterKey'],
   paper: { w: number; h: number },
-  pxPerMm: number,
-): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(paper.w * pxPerMm);
-  canvas.height = Math.round(paper.h * pxPerMm);
-  const ctx = canvas.getContext('2d')!;
-  const mm = (v: number) => v * pxPerMm;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  mm: (v: number) => number,
+  top: number,
+): number {
   ctx.fillStyle = INK;
   ctx.textBaseline = 'middle';
   ctx.font = font(mm(5), 700);
-  ctx.fillText('ზომების აღნიშვნები', mm(MARGIN_MM + 2), mm(MARGIN_MM + 6));
+  ctx.fillText('ზომების აღნიშვნები', mm(MARGIN_MM + 2), mm(top + 6));
   ctx.font = font(mm(2.6), 400);
   ctx.fillStyle = MUTED;
-  ctx.fillText('ნახაზზე ელემენტის შიგნით ასოა - აქ წერია რომელ ზომას ნიშნავს (სიმაღლე × სიგანე, სმ).', mm(MARGIN_MM + 2), mm(MARGIN_MM + 13));
-  const rowH = 9;
-  const cols = key.length > 14 ? 2 : 1;
+  ctx.fillText('ნახაზზე ელემენტის შიგნით ასოა - აქ წერია რომელ ზომას ნიშნავს (სიმაღლე × სიგანე, სმ).', mm(MARGIN_MM + 2), mm(top + 13));
+  const { cols, perCol } = letterColumns(key);
   const colW = (paper.w - MARGIN_MM * 2) / cols;
-  const perCol = Math.ceil(key.length / cols);
   key.forEach((k, i) => {
     const col = Math.floor(i / perCol);
     const row = i % perCol;
     const x = MARGIN_MM + 2 + col * colW;
-    const y = MARGIN_MM + 24 + row * rowH;
+    const y = top + LETTER_HEAD_MM + row * LETTER_ROW_MM;
     // The letter in a box, as it stands inside the pieces.
     ctx.strokeStyle = INK;
     ctx.lineWidth = mm(0.3);
@@ -1414,8 +1452,18 @@ function letterPage(
     ctx.fillText(`${k.count} ც.`, mm(x + colW - 6), mm(y));
     ctx.textAlign = 'left';
   });
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = mm(0.5);
-  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
-  return canvas.toDataURL('image/png');
+  return top + letterKeyHeight(key) - LETTER_ROW_MM / 2;
+}
+
+/** The letters choice's key, a page of its own. */
+function letterPage(
+  key: SheetResult['letterKey'],
+  paper: { w: number; h: number },
+  pxPerMm: number,
+): { dataUrl: string; bottom: number } {
+  const { canvas, ctx } = blankPage(paper, pxPerMm);
+  const mm = (v: number) => v * pxPerMm;
+  const bottom = drawLetterKey(ctx, key, paper, mm, MARGIN_MM);
+  pageBorder(ctx, paper, mm);
+  return { dataUrl: canvas.toDataURL('image/png'), bottom };
 }

@@ -179,8 +179,8 @@ export const PRINT_CSS = `
     border-bottom:2px solid #1b1f24;padding-bottom:10px;margin-bottom:18px;}
   .doc h1{font-size:20px;margin:0;font-weight:700;}
   .doc .meta{font-size:12px;color:#5c6572;}
-  .doc .cards{display:flex;gap:10px;margin-bottom:18px;}
-  .doc .card{flex:1;border:1px solid #dfe4ea;border-radius:8px;padding:9px 12px;background:#f7f9fb;}
+  .doc .cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;}
+  .doc .card{flex:1;min-width:96px;border:1px solid #dfe4ea;border-radius:8px;padding:9px 12px;background:#f7f9fb;}
   .doc .card span{display:block;font-size:10px;color:#6b7480;text-transform:uppercase;letter-spacing:.5px;}
   .doc .card b{font-size:17px;}
   .doc table{width:100%;border-collapse:collapse;font-size:12px;}
@@ -223,7 +223,19 @@ export const PRINT_CSS = `
  * document's current, still-empty first page. Every page it adds is A4 portrait
  * whatever the document started as - a drawing sheet is A3 or A4 landscape.
  */
-export async function appendBomPages(pdf: jsPDF, options: PdfOptions, newPage: boolean): Promise<void> {
+/** The list's own width, px, and the A4 writing width it is printed at, mm. */
+const DOC_PX = 900;
+const A4_WRITING_MM = 190;
+/** The narrowest column the compact list is laid in, mm. */
+const COMPACT_MIN_COL_MM = 130;
+
+export async function appendBomPages(
+  pdf: jsPDF,
+  options: PdfOptions,
+  newPage: boolean,
+  /** compact: go on from `startY` mm on the current page (null - from a new page the same size) */
+  flow?: { startY: number | null },
+): Promise<void> {
   // The stylesheet goes in <head> so html2canvas's document clone definitely has it.
   const style = document.createElement('style');
   style.textContent = PRINT_CSS;
@@ -249,7 +261,49 @@ export async function appendBomPages(pdf: jsPDF, options: PdfOptions, newPage: b
   }
 
   try {
+    // Separate (the default): the list starts an A4 page of its own and runs
+    // on over A4 pages. Compact (2026-12-05): it goes on under what the last
+    // page already holds, in columns as wide as an A4 page's writing, and
+    // over further pages the size of the drawing - an A3 sheet takes two.
+    const margin = 10;
+    const colGap = 8;
+    let pageW: number;
+    let pageH: number;
+    let colW: number;
+    let cols: number;
+    let startY: number;
+    let addPage: () => void;
+    if (flow) {
+      pageW = pdf.internal.pageSize.getWidth();
+      pageH = pdf.internal.pageSize.getHeight();
+      // As many columns as fit at 130 mm or more; an A4 sheet on its side takes two.
+      const usable = pageW - margin * 2;
+      cols = Math.max(1, Math.floor((usable + colGap) / (COMPACT_MIN_COL_MM + colGap)));
+      colW = (usable - (cols - 1) * colGap) / cols;
+      const w = pageW;
+      const h = pageH;
+      addPage = () => pdf.addPage([w, h], w > h ? 'landscape' : 'portrait');
+      if (flow.startY === null) {
+        addPage();
+        startY = margin;
+      } else startY = flow.startY;
+    } else {
+      if (newPage) pdf.addPage('a4', 'portrait');
+      pageW = pdf.internal.pageSize.getWidth();
+      pageH = pdf.internal.pageSize.getHeight();
+      colW = pageW - margin * 2;
+      cols = 1;
+      startY = margin;
+      // Named, not the default: the default is whatever the document was
+      // opened as, and a landscape drawing sheet would turn the list sideways.
+      addPage = () => pdf.addPage('a4', 'portrait');
+    }
+    // The list is laid out at the column's width, so its writing keeps the
+    // size it has on an A4 page and the table reflows instead of shrinking.
+    const docPx = Math.round((colW * DOC_PX) / A4_WRITING_MM);
     const target = host.querySelector('.doc') as HTMLElement;
+    target.style.width = `${docPx}px`;
+    if (quoteHost) quoteHost.style.width = `${docPx}px`;
     const canvas = await html2canvas(target, {
       scale: 2,
       backgroundColor: '#ffffff',
@@ -258,43 +312,56 @@ export async function appendBomPages(pdf: jsPDF, options: PdfOptions, newPage: b
 
     if (!canvas.width || !canvas.height) throw new Error('ცხრილის რენდერი ცარიელია');
 
-    if (newPage) pdf.addPage('a4', 'portrait');
-    const margin = 10;
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const contentW = pageW - margin * 2;
+    let col = 0;
+    /** The next column, or the next page when this one is full. */
+    // On the page the list starts on, every column starts under what the page
+    // already holds - the key runs the whole width.
+    const firstTop = startY;
+    let firstPage = true;
+    const nextSlot = () => {
+      col += 1;
+      if (col >= cols) {
+        col = 0;
+        addPage();
+        firstPage = false;
+      }
+      startY = firstPage ? firstTop : margin;
+    };
+    const colX = () => margin + col * (colW + colGap);
+    // Under a page's own writing with barely room for a heading: start fresh.
+    if (pageH - margin - startY < 30) {
+      col = cols - 1;
+      nextSlot();
+    }
 
-    // Slice the rasterised table across pages.
-    const pxPerMm = canvas.width / contentW;
+    // Slice the rasterised table across columns and pages.
+    const pxPerMm = canvas.width / colW;
+    // Where a row ends, in canvas pixels: a page or column is cut there, never
+    // through the middle of a line of the table.
+    const toCanvas = canvas.height / target.offsetHeight;
+    const topEdge = target.getBoundingClientRect().top;
+    const breaks = [...target.querySelectorAll('tr, header, .cards, .note')]
+      .map((el) => Math.round((el.getBoundingClientRect().bottom - topEdge) * toCanvas))
+      .sort((a, b) => a - b);
     let y = 0;
-    let startY = margin;
     while (y < canvas.height) {
       const availableMm = pageH - margin - startY;
       const sliceHpx = Math.max(1, Math.floor(availableMm * pxPerMm));
-      const h = Math.min(sliceHpx, canvas.height - y);
+      let h = Math.min(sliceHpx, canvas.height - y);
+      if (y + h < canvas.height) {
+        const cut = breaks.filter((b) => b > y && b <= y + h).pop();
+        if (cut !== undefined) h = cut - y;
+      }
 
       const slice = document.createElement('canvas');
       slice.width = canvas.width;
       slice.height = h;
       slice.getContext('2d')?.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-      pdf.addImage(
-        slice.toDataURL('image/png'),
-        'PNG',
-        margin,
-        startY,
-        contentW,
-        h / pxPerMm,
-        undefined,
-        'FAST',
-      );
+      pdf.addImage(slice.toDataURL('image/png'), 'PNG', colX(), startY, colW, h / pxPerMm, undefined, 'FAST');
 
       y += h;
-      if (y < canvas.height) {
-        // Named, not the default: the default is whatever the document was
-        // opened as, and a landscape drawing sheet would turn the list sideways.
-        pdf.addPage('a4', 'portrait');
-        startY = margin;
-      } else startY += h / pxPerMm;
+      if (y < canvas.height) nextSlot();
+      else startY += h / pxPerMm;
     }
 
     if (quoteHost) {
@@ -302,11 +369,9 @@ export async function appendBomPages(pdf: jsPDF, options: PdfOptions, newPage: b
       if (q.width && q.height) {
         const qMm = q.height / pxPerMm;
         const gap = 4;
-        if (startY + gap + qMm > pageH - margin) {
-          pdf.addPage('a4', 'portrait');
-          startY = margin;
-        } else startY += gap;
-        pdf.addImage(q.toDataURL('image/png'), 'PNG', margin, startY, contentW, qMm, undefined, 'FAST');
+        if (startY + gap + qMm > pageH - margin) nextSlot();
+        else startY += gap;
+        pdf.addImage(q.toDataURL('image/png'), 'PNG', colX(), startY, colW, qMm, undefined, 'FAST');
       }
     }
   } finally {

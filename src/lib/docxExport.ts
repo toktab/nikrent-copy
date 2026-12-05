@@ -312,6 +312,13 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
     : null;
 
   const sections = [];
+  // Compact (2026-12-05): the key, the letters and the list run on one after
+  // another after the drawing, instead of each starting a page of its own.
+  const compact = options.sizes?.infoPages === 'compact';
+  /** The drawing page's own paragraphs, for the compact list to go on in. */
+  let sheetChildren: Array<Paragraph | Table> | null = null;
+  /** Whether anything already follows the drawing on its pages. */
+  let infoAfterSheet = false;
   const usableW = paper.w - MARGIN_MM * 2;
   const usableH = paper.h - MARGIN_MM * 2;
 
@@ -373,11 +380,13 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
           children: [t('პირობითი აღნიშვნები', { bold: true, size: 11 })],
           spacing: { before: 200, after: 60 },
           keepNext: true,
-          pageBreakBefore: true,
+          pageBreakBefore: !compact || !drawing.letterKey.length,
         }),
         key,
       );
     }
+    sheetChildren = children;
+    infoAfterSheet = drawing.letterKey.length > 0 || !!key;
     sections.push({
       properties: {
         page: {
@@ -396,7 +405,8 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
         children: [t(`${doc.name} - ${listed ? 'მასალების უწყისი' : 'ფასი'}`, { bold: true, size: 16 })],
-        spacing: { after: 60 },
+        spacing: { before: compact && infoAfterSheet ? 360 : 0, after: 60 },
+        pageBreakBefore: compact && !!sheetChildren && !infoAfterSheet,
       }),
       p([t(`თარიღი: ${new Date().toLocaleDateString('ka-GE')}`, { size: 9, color: MUTED })], { after: 200 }),
     ];
@@ -411,7 +421,8 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
       }
     }
     if (priced) children.push(...quote(priced, doc));
-    sections.push({
+    if (compact && sheetChildren) sheetChildren.push(...children);
+    else sections.push({
       properties: {
         page: {
           size: { width: twip(210), height: twip(297), orientation: PageOrientation.PORTRAIT },
