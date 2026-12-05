@@ -9,7 +9,7 @@ import { smallNutTotals } from '../lib/cornerConnectors';
 import { fullHeadTotals, rodSizes } from '../lib/bolts';
 import { CrocodileShape, FrogShape, PanelHolderShape } from './ShapeSvg';
 import { soloPanels, placedWalers, WALER_LOCK_NAME, WALER_ROD_NAME, walerSizes, walerTotals } from '../lib/walers';
-import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, FULL_HEAD_NAME, HALF_HEAD_NAME, INNER_CONNECTOR_NAME, SMALL_NUT_NAME } from '../lib/cornerConnectors';
+import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, kindSpots, FULL_HEAD_NAME, HALF_HEAD_NAME, INNER_CONNECTOR_NAME, SMALL_NUT_NAME } from '../lib/cornerConnectors';
 
 /**
  * ჭანჭიკები in the top bar: the fixings the drawing needs, in a menu.
@@ -74,15 +74,18 @@ export function BoltsButton() {
   const on = useKindsOn();
   const setKindOn = useEditorStore((s) => s.setKindOn);
   const groups = useMemo(() => boltGroups(pieces, byId, on), [pieces, byId, on]);
-  const walers = useMemo(() => walerTotals(soloPanels(pieces, byId), placedWalers(pieces, byId)), [pieces, byId]);
+  // Worked-out walers only with the kind on; the ones put down by hand always -
+  // placing one never switches the kind on (the user, 2026-12-05).
+  const solo = useMemo(() => (on.walers ? soloPanels(pieces, byId) : []), [pieces, byId, on.walers]);
+  const walers = useMemo(() => walerTotals(solo, placedWalers(pieces, byId)), [solo, pieces, byId]);
   const walersShown = useEditorStore((s) => s.walersShown);
   const rodSizeList = useMemo(() => rodSizes(pieces, byId, materials), [pieces, byId, materials]);
   // Which catalog walers those are, by size (the user, 2026-11-16).
   const sizes = useMemo(
-    () => walerSizes(soloPanels(pieces, byId), placedWalers(pieces, byId), materials),
-    [pieces, byId, materials],
+    () => walerSizes(solo, placedWalers(pieces, byId), materials),
+    [solo, pieces, byId, materials],
   );
-  const cc = useMemo(() => cornerConnectorTotals(cornerConnectorSpots(pieces, byId)), [pieces, byId]);
+  const cc = useMemo(() => cornerConnectorTotals(kindSpots(cornerConnectorSpots(pieces, byId), on)), [pieces, byId, on]);
   const ccShown = useEditorStore((s) => s.cornerConnectorsShown);
   const setCcShown = useEditorStore((s) => s.setCornerConnectorsShown);
   const halfShown = useEditorStore((s) => s.halfHeadShown);
@@ -96,8 +99,8 @@ export function BoltsButton() {
   const setFullShown = useEditorStore((s) => s.setFullHeadShown);
   // At inside corners and on the walers alike - one part, one row.
   const fullGroups = useMemo(
-    () => fullHeadTotals(pieces, byId, { fullHead: on.fullHead, walers: on.walers }).groups,
-    [pieces, byId, on.fullHead, on.walers],
+    () => fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).groups,
+    [pieces, byId, on.walers],
   );
   const setWalersShown = useEditorStore((s) => s.setWalersShown);
   // The three connector kinds, one row: counted together, on and shown together.
@@ -221,7 +224,7 @@ export function BoltsButton() {
         trail={
           <KindTrail
             groups={walers.groups}
-            on={on.walers}
+            on={on.walers || walers.walers > 0}
             shown={walersShown}
             onEye={() => {
               if (!walersShown) setShowBolts(true);
@@ -244,7 +247,7 @@ export function BoltsButton() {
           own and are counted there - shown here only as the walers' share
           (the user, 2026-11-08: so no total is read twice). The ჩასაკეტი is
           only here. */}
-      {on.walers && walers.walers > 0 && (
+      {walers.walers > 0 && (
         <div className="bolts-sub">
           {sizes.map((s) => (
             <span key={s.material.id} style={{ display: 'contents' }}>
@@ -271,7 +274,7 @@ export function BoltsButton() {
         trail={
           <KindTrail
             groups={cc.halfGroups}
-            on={on.halfHead}
+            on={on.halfHead || cc.halfHead > 0}
             shown={halfShown}
             onEye={() => {
               if (!halfShown) setShowBolts(true);
@@ -295,7 +298,7 @@ export function BoltsButton() {
         trail={
           <KindTrail
             groups={fullGroups}
-            on={on.fullHead || (on.walers && walers.walers > 0)}
+            on={on.fullHead || fullGroups.length > 0}
             shown={fullShown}
             onEye={() => {
               if (!fullShown) setShowBolts(true);

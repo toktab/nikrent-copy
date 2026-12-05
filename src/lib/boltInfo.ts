@@ -3,7 +3,7 @@ import { boltKindOf, boltTotals } from './boltMarks';
 import { fullHeadTotals } from './bolts';
 import type { KindsOn } from './boltKinds';
 import { soloPanels, placedWalers, walerTotals } from './walers';
-import { cornerConnectorSpots, cornerConnectorTotals, smallNutTotals } from './cornerConnectors';
+import { cornerConnectorSpots, cornerConnectorTotals, kindSpots, smallNutTotals } from './cornerConnectors';
 
 /**
  * What every ჭანჭიკი is, for the რეკომენდაცია panel (the user, 2026-11-07):
@@ -435,8 +435,9 @@ export function boltInfoCounts(
   sketch: SketchPath[] = [],
 ): Partial<Record<BoltInfoId, number>> {
   const t = boltTotals(pieces, byId, on);
-  const w = walerTotals(soloPanels(pieces, byId, sketch), placedWalers(pieces, byId));
-  const cc = cornerConnectorTotals(cornerConnectorSpots(pieces, byId));
+  // Worked-out walers only with the kind on; hand-placed ones always (2026-12-05).
+  const w = walerTotals(on.walers ? soloPanels(pieces, byId, sketch) : [], placedWalers(pieces, byId));
+  const cc = cornerConnectorTotals(kindSpots(cornerConnectorSpots(pieces, byId), on));
   return {
     connectors: t.connectors,
     rods: t.rods,
@@ -446,12 +447,12 @@ export function boltInfoCounts(
     crocodiles: t.crocodiles,
     frogs: t.frogs,
     props: t.props,
-    walers: on.walers ? w.walers : 0,
-    walerRod: on.walers ? w.rods : 0,
-    walerLock: on.walers ? w.locks : 0,
+    walers: w.walers,
+    walerRod: w.rods,
+    walerLock: w.locks,
     cornerConnectors: on.cornerConnectors ? cc.connectors : 0,
-    halfHead: on.halfHead ? cc.halfHead : 0,
-    fullHead: fullHeadTotals(pieces, byId, on).total,
+    halfHead: cc.halfHead,
+    fullHead: fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).total,
     innerConnectors: on.innerConnectors ? cc.innerConnectors : 0,
     smallNut: on.smallNuts ? smallNutTotals(cornerConnectorSpots(pieces, byId), pieces, byId).total : 0,
   };

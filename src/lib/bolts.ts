@@ -694,6 +694,9 @@ export function fullHeadTotals(
   on: { fullHead: boolean; walers: boolean },
 ): { total: number; walers: number; groups: Array<{ places: number; each: number }> } {
   const each: number[] = [];
+  // These are only ever hand-placed now, and what was put down by hand counts
+  // whether its kind is on or not (the user, 2026-12-05): the counting callers
+  // pass true, `fullHead` is left as the PDF's own switch.
   if (on.fullHead) for (const r of findCornerRods(pieces, byId)) each.push(r.count);
   let fromWalers = 0;
   if (on.walers) {
@@ -701,11 +704,11 @@ export function fullHeadTotals(
       each.push(s.walers * 2);
       fromWalers += s.walers * 2;
     }
-    // ...and the walers put down by hand, two on each of them too.
-    for (const p of placedWalers(pieces, byId)) {
-      each.push(p.each * 2);
-      fromWalers += p.each * 2;
-    }
+  }
+  // ...and the walers put down by hand, two on each of them too - always.
+  for (const p of placedWalers(pieces, byId)) {
+    each.push(p.each * 2);
+    fromWalers += p.each * 2;
   }
   const by = new Map<number, number>();
   for (const n of each) by.set(n, (by.get(n) ?? 0) + 1);

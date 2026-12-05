@@ -1,6 +1,6 @@
 import type { Material, Piece } from '../types';
 import { EVERY_KIND, type KindsOn } from './boltKinds';
-import { soloPanels, WALER_RODS_EACH } from './walers';
+import { placedWalers, soloPanels, WALER_RODS_EACH } from './walers';
 import { cornerConnectorSpots } from './cornerConnectors';
 import { isConnector, isPanelHolder, normalizeRot, planW } from './geometry';
 import { clampEach, isCrocodile, isFrog } from './clamps';
@@ -205,16 +205,18 @@ export function boltGroups(
       `w:${Math.round(s.box.x)}:${Math.round(s.box.y)}:${Math.round(s.piece.z ?? 0)}`,
       s.walers * WALER_RODS_EACH,
     ]),
+    // ...and on the ones put down by hand, whether the kind is on or not.
+    ...placedWalers(pieces, byId).map((p): [string, number] => [`wp:${p.piece.id}`, p.each * WALER_RODS_EACH]),
     // ...and one on the outer end of each კუთხის კონექტორი 25 სმ and each
     // half-head შტირი 40 სმ.
     // (Not the inside-corner ones: those take the small ბარაშკა.)
     // ...and on the outer end of each 40 სმ შტირი at an inside corner.
-    ...(on.fullHead ? findCornerRods(pieces, byId) : []).map((r): [string, number] => [
+    ...findCornerRods(pieces, byId).map((r): [string, number] => [
       `fh:${r.dir}:${Math.round(r.x)}:${Math.round(r.y)}:${Math.round(r.z)}`,
       r.count,
     ]),
     ...cornerConnectorSpots(pieces, byId)
-      .filter((s) => !s.inner && (s.filler === 10 ? on.halfHead : on.cornerConnectors))
+      .filter((s) => !s.inner && (s.placed || (s.filler === 10 ? on.halfHead : on.cornerConnectors)))
       .map((s): [string, number] => [`cc:${s.dir}:${Math.round(s.at)}:${Math.round(s.outer.x)}:${Math.round(s.outer.y)}`, s.count]),
   ];
 
