@@ -7361,3 +7361,50 @@ kbd {
    than squeezing the list into a slot on a short screen. */
 .info-modal .modal-body { overflow-y: auto; }
 .info-modal .calc-lines { flex: none; overflow: visible; }
+
+/* მონაცემების რედაქტირება in the export window: "name = value (ORIGINAL)",
+   one setting per line, like a list of environment variables. */
+.pdf-values {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  margin-bottom: 14px;
+}
+.pdf-values-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.pdf-values-list { max-height: 42vh; overflow-y: auto; padding: 4px 16px; }
+.pdf-values-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 16px 92px 250px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.pdf-values-row:last-child { border-bottom: none; }
+.pdf-values-name { font-weight: 600; }
+.pdf-values-group { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
+.pdf-values-eq { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 16px; }
+.pdf-values-row .amount-cell { width: 92px; font-size: 15px; font-weight: 700; text-align: right; }
+.pdf-values-row .amount-cell.changed {
+  border-color: rgba(112, 166, 245, 0.9);
+  background: rgba(112, 166, 245, 0.14);
+  color: #a9c9fa;
+}
+.pdf-values-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #7fe0b4;
+}
+.pdf-values-tag.changed { color: #ffc766; font-weight: 600; }
+.pdf-values-undo { width: 24px; height: 24px; }

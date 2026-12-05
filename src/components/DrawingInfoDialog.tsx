@@ -152,7 +152,7 @@ export function DrawingInfoDialog() {
  * the amounts before the PDF). Kept with the drawing; the list, ნაშთი, the PDF
  * and the Word file all take it. The counted number back clears it.
  */
-function AmountCell({
+export function AmountCell({
   materialId,
   value,
   counted,
@@ -161,7 +161,7 @@ function AmountCell({
   materialId: string;
   value: number;
   counted: number;
-  show: (t: Tip | null) => void;
+  show?: (t: Tip | null) => void;
 }) {
   const setDrawingInfo = useEditorStore((s) => s.setDrawingInfo);
   const overrides = useEditorStore(
@@ -191,9 +191,9 @@ function AmountCell({
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') setDraft(null);
       }}
-      {...tipHandlers(changed ? `ხელით შეცვლილი - დათვლილია ${counted}. ${counted} ჩაწერე დასაბრუნებლად.` : 'შეცვალე - PDF-ში ეს რაოდენობა ჩაიწერება', show)}
+      {...(show ? tipHandlers(changed ? `ხელით შეცვლილი - დათვლილია ${counted}. ${counted} ჩაწერე დასაბრუნებლად.` : 'შეცვალე - PDF-ში ეს რაოდენობა ჩაიწერება', show) : {})}
       onBlur={() => {
-        show(null);
+        show?.(null);
         save();
       }}
       aria-label="რაოდენობა"

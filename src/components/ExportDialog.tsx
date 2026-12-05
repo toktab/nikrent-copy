@@ -47,6 +47,7 @@ function usePriceSummary(doc: DrawingDoc | null, areaM2: number): PriceSummary |
 }
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { PdfValuesTable } from './PdfValuesTable';
 
 type Tab = 'pdf' | 'json';
 
@@ -181,6 +182,9 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
     }
   };
 
+  // The "Name = value" table of what the PDF prints, open above the switches (the user, 2026-12-05).
+  const [valuesOpen, setValuesOpen] = useState(false);
+
   const onJson = () => {
     if (!doc) return;
     exportLayoutFile(doc, materials, json);
@@ -239,6 +243,16 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
             ? 'აირჩიე, რა დაიბეჭდოს. მარჯვნივ - ფურცელი ასე გამოვა.'
             : 'აირჩიე, რა ჩაიწეროს ფაილში. ფაილი „ნახაზის იმპორტით“ ისევ იხსნება.'}
         </p>
+        {tab === 'pdf' && (
+          <button
+            className={`btn${valuesOpen ? ' primary' : ''}`}
+            aria-pressed={valuesOpen}
+            onClick={() => setValuesOpen(!valuesOpen)}
+            title="ყველა რაოდენობა და ტექსტი, რაც PDF-ში ჩაიწერება - აქვე შეცვალე"
+          >
+            <Icon name="pencil" size={14} /> მონაცემების რედაქტირება
+          </button>
+        )}
         <div className="seg" role="group" aria-label="ფორმატი">
           <button className={tab === 'pdf' ? 'on' : undefined} aria-pressed={tab === 'pdf'} onClick={() => setTab('pdf')}>
             <Icon name="print" size={14} /> PDF
@@ -249,6 +263,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
         </div>
       </div>
 
+      {doc && tab === 'pdf' && valuesOpen && <PdfValuesTable />}
       {doc && (tab === 'pdf' ? <PdfPanel doc={doc} counts={counts} /> : <JsonPanel file={file} counts={counts} />)}
     </Modal>
   );
