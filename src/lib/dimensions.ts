@@ -123,12 +123,20 @@ export type SizeMode = 'mixed' | 'inside' | 'beside' | 'labels';
 /** "300 × 75" (height × width, the default) or just "75". */
 export type SizeFormat = 'hw' | 'w';
 
+/**
+ * How the pages after the drawing are laid out (the user, 2026-12-05):
+ * 'separate' - the key, the size letters and the list each start a page of
+ * their own; 'compact' - packed one after another, as few sheets as possible.
+ */
+export type InfoPages = 'separate' | 'compact';
+
 export interface PdfSizes {
   sizeMode: SizeMode;
   sizeFormat: SizeFormat;
+  infoPages: InfoPages;
 }
 
-export const DEFAULT_PDF_SIZES: PdfSizes = { sizeMode: 'mixed', sizeFormat: 'hw' };
+export const DEFAULT_PDF_SIZES: PdfSizes = { sizeMode: 'mixed', sizeFormat: 'hw', infoPages: 'separate' };
 
 export function normalizePdfSizes(raw: unknown): PdfSizes {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -137,6 +145,7 @@ export function normalizePdfSizes(raw: unknown): PdfSizes {
       ? (r.sizeMode as SizeMode)
       : DEFAULT_PDF_SIZES.sizeMode,
     sizeFormat: r.sizeFormat === 'w' ? 'w' : 'hw',
+    infoPages: r.infoPages === 'compact' ? 'compact' : 'separate',
   };
 }
 

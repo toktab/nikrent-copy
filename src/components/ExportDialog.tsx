@@ -431,6 +431,18 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
                 <option value="w">75 (მხოლოდ სიგანე)</option>
               </select>
             </label>
+            {/* Each information page on its own, or packed for fewer sheets (the user, 2026-12-05). */}
+            <label>
+              <span>გვერდები</span>
+              <select
+                value={pdfSizes.infoPages}
+                onChange={(e) => setPdfSizes({ infoPages: e.target.value as typeof pdfSizes.infoPages })}
+                title="აღნიშვნები, ზომების ასოები და მასალების უწყისი - თითო ცალკე გვერდზე, თუ ერთმანეთის მიყოლებით, რაც შეიძლება ნაკლებ ფურცელზე"
+              >
+                <option value="separate">ყოველი ინფორმაცია - ცალკე გვერდზე</option>
+                <option value="compact">კომპაქტურად - რაც შეიძლება ნაკლები ფურცელი</option>
+              </select>
+            </label>
           </div>
           <Check
             label="პირობითი აღნიშვნები"
