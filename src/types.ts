@@ -240,6 +240,12 @@ export interface DrawingPrices {
 
 export interface DrawingInfo {
   clientName?: string;
+  /**
+   * Amounts set by hand for this drawing, by material id (the user,
+   * 2026-12-05: "edit the amount of some objects before getting the PDF").
+   * They replace the counted number in the list, ნაშთი and the PDF.
+   */
+  qtyOverrides?: Record<string, number>;
   prices?: DrawingPrices;
   /** which ჭანჭიკი kinds this drawing has on - see lib/boltKinds.ts; absent, none */
   bolts?: Partial<Record<string, boolean>>;

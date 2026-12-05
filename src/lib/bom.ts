@@ -18,6 +18,8 @@ export interface BomRow {
   material: Material;
   /** how many of this material are placed on the current drawing */
   used: number;
+  /** what was counted, when an amount typed in for the drawing replaced it */
+  counted?: number;
   /** owned across every warehouse */
   stock: number;
   /** what this drawing may draw on (owned less other active jobs) − used; negative means shortage */
@@ -128,6 +130,8 @@ export function buildBom(
 ): Bom {
   const byId = new Map(materials.map((m) => [m.id, m]));
   const real = kinds ? boltQuantities(pieces, byId, materials, kinds) : null;
+  // Amounts typed in for this drawing win over the counted ones (DrawingInfo.qtyOverrides).
+  const overrides = documents.find((d) => d.id === activeDocId)?.info?.qtyOverrides ?? {};
   const commitments: Map<string, Commitment> = documents.length
     ? commitmentsByMaterial(documents, activeDocId)
     : new Map();
@@ -161,7 +165,9 @@ export function buildBom(
 
     for (const m of materials) {
       if (m.category !== category) continue;
-      const count = real && isCountedPart(m) ? (real.get(m.id) ?? 0) : (used.get(m.id) ?? 0);
+      const counted = real && isCountedPart(m) ? (real.get(m.id) ?? 0) : (used.get(m.id) ?? 0);
+      const set = overrides[m.id];
+      const count = typeof set === 'number' && Number.isFinite(set) && set >= 0 ? set : counted;
       if (count === 0) continue; // BOM only lists what is actually used
 
       const rowLength = count * unitLengthM(m);
@@ -176,6 +182,7 @@ export function buildBom(
       rows.push({
         material: m,
         used: count,
+        ...(count !== counted ? { counted } : {}),
         stock,
         remaining: free - count,
         committed: commitment.committed,

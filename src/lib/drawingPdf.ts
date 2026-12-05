@@ -468,7 +468,8 @@ function legendEntries(
       icon: { type: 'material', material: m, mmPerCm },
       label: m.name,
       note: m.category === 'filler' ? 'ჩაკერება - დაშტრიხული' : undefined,
-      count: pcs(counts.get(m.id) ?? 0),
+      // An amount typed in for the drawing wins (DrawingInfo.qtyOverrides).
+      count: pcs(doc.info?.qtyOverrides?.[m.id] ?? counts.get(m.id) ?? 0),
     });
   }
 

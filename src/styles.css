@@ -7091,3 +7091,24 @@ kbd {
   width: calc(100% - 20px);
   justify-content: center;
 }
+
+/* A product's amount in ნახაზის ინფორმაცია, editable (AmountCell). */
+.amount-cell {
+  width: 64px;
+  text-align: right;
+  font-weight: 700;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: inherit;
+  padding: 2px 4px;
+}
+.amount-cell:hover,
+.amount-cell:focus {
+  border-color: var(--border, #3a434e);
+  background: var(--stage);
+}
+.amount-cell.changed {
+  color: #f5b041;
+  border-color: rgba(245, 176, 65, 0.5);
+}
