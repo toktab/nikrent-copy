@@ -59,6 +59,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
               <p className="login-error" role="alert">
                 {profileError}
               </p>
+              {/* Often the database itself is down; the work can still be
+                  taken from the copy this browser kept. */}
+              <button
+                className="btn full"
+                onClick={() =>
+                  void import('./BackupDialog')
+                    .then((m) => m.exportBackupNow())
+                    .catch((e: Error) => window.alert(e.message))
+                }
+              >
+                სარეზერვო ასლის ჩამოტვირთვა
+              </button>
               <button className="btn full" onClick={() => void signOut()}>
                 {t('auth.signOut')}
               </button>

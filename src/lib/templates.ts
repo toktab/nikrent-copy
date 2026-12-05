@@ -100,7 +100,97 @@ export async function listTemplates(): Promise<Template[]> {
     error = old.error;
   } else if (!error) serverHasExtras = true;
   if (error) throw new Error(error.message);
-  return ((data ?? []) as TemplateRow[]).map(fromRow);
+  const list = ((data ?? []) as TemplateRow[]).map(fromRow);
+  writeCache(list);
+  return list;
+}
+
+/**
+ * The last list the server gave, kept in this browser for the backup export
+ * (the user, 2026-12-05): with the database down there is no other copy of
+ * the company's templates to put in the file. Never read by the templates
+ * window itself - that always shows the server's list.
+ */
+const CACHE_KEY = 'kubi.templates.cache.v1';
+
+function writeCache(list: Template[]): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+  } catch {
+    /* full storage: the backup falls back to having no templates */
+  }
+}
+
+export function cachedTemplates(): Template[] | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    const rows = raw ? (JSON.parse(raw) as TemplateRow[]) : null;
+    return Array.isArray(rows) ? rows.map(fromRow) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearTemplateCache(): void {
+  try {
+    localStorage.removeItem(CACHE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Repair a template read from a backup file; null when it is unusable. */
+export function sanitizeTemplate(raw: unknown): Template | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<TemplateRow>;
+  if (typeof r.id !== 'string' || !r.id || typeof r.name !== 'string') return null;
+  return fromRow({
+    id: r.id,
+    name: r.name,
+    pieces: Array.isArray(r.pieces) ? r.pieces : [],
+    sketch: Array.isArray(r.sketch) ? r.sketch : [],
+    width: Number(r.width) || 0,
+    height: Number(r.height) || 0,
+    price: r.price ?? null,
+  });
+}
+
+/**
+ * Put a backup's templates in, keeping their ids so the drawings that were
+ * tagged with them still count and price them.
+ *
+ * `replace` removes every template the backup does not have first - the
+ * "start from zero" restore. Otherwise a template with the same id is
+ * overwritten and the rest are left alone.
+ */
+export async function importTemplates(list: Template[], replace: boolean): Promise<void> {
+  if (!isConfigured) {
+    const keep = replace ? [] : readLocal().filter((t) => !list.some((n) => n.id === t.id));
+    writeLocal([...keep, ...list]);
+    return;
+  }
+  const supabase = requireSupabase();
+  if (replace) {
+    const ids = new Set(list.map((t) => t.id));
+    const { data, error } = await supabase.from('templates').select('id');
+    if (error) throw new Error(error.message);
+    const gone = ((data ?? []) as { id: string }[]).map((r) => r.id).filter((id) => !ids.has(id));
+    if (gone.length) {
+      const del = await supabase.from('templates').delete().in('id', gone);
+      if (del.error) throw new Error(del.error.message);
+    }
+  }
+  if (!list.length) return;
+  const rows = list.map((t) => ({ id: t.id, name: t.name, pieces: t.pieces, width: t.width, height: t.height }));
+  let { error } = await supabase
+    .from('templates')
+    .upsert(serverHasExtras ? list.map((t, i) => ({ ...rows[i], sketch: t.sketch, price: t.price })) : rows);
+  if (error && missingColumn(error.message)) {
+    // Before migration 0015: the templates go in, without price and lines.
+    serverHasExtras = false;
+    ({ error } = await supabase.from('templates').upsert(rows));
+  }
+  if (error) throw new Error(error.message);
 }
 
 /** False when the server is missing migration 0015 - prices cannot be kept there yet. */

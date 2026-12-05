@@ -347,6 +347,7 @@ export type DialogState =
   | { kind: 'project'; docId: string }
   | { kind: 'export'; tab: 'pdf' | 'json' }
   | { kind: 'drawing-size' }
+  | { kind: 'backup' }
   | { kind: 'shortcuts' }
   | { kind: 'command' }
   | { kind: 'tour' }
