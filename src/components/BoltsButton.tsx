@@ -234,7 +234,7 @@ export function BoltsButton() {
         }
         onClick={() => setKindOn('walers', !on.walers)}
       >
-        <span className={`bolts-kind${on.walers ? '' : ' off'}`}>
+        <span className={`bolts-kind${on.walers || walers.walers > 0 ? '' : ' off'}`}>
           <svg className="walers-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <rect x="0.5" y="4.5" width="13" height="5" rx="1.5" />
             <circle cx="4" cy="7" r="1.2" />
@@ -284,7 +284,7 @@ export function BoltsButton() {
         }
         onClick={() => setKindOn('halfHead', !on.halfHead)}
       >
-        <span className={`bolts-kind${on.halfHead ? '' : ' off'}`}>
+        <span className={`bolts-kind${on.halfHead || cc.halfHead > 0 ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
             <ConnectorGlyph cx={0} cy={0} r={6.2} px={0.5} label="" head="half" ring={RING.halfHead} />
           </svg>
@@ -308,11 +308,15 @@ export function BoltsButton() {
         }
         onClick={() => setKindOn('fullHead', !on.fullHead)}
       >
-        <span className={`bolts-kind${on.fullHead ? '' : ' off'}`}>
+        {/* Looked switched off while its count still showed (the user's first
+            picture, 2026-12-05): the walers' own 40 სმ heads count with the
+            kind off. A row with anything counted is drawn on, and says why. */}
+        <span className={`bolts-kind${on.fullHead || fullGroups.length > 0 ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
             <ConnectorGlyph cx={0} cy={0} r={6.2} px={0.5} label="" head="full" ring={RING.fullHead} />
           </svg>
           {FULL_HEAD_NAME}
+          {!on.fullHead && fullGroups.length > 0 && <span className="bolts-included"> - ვოლერებიდან / ხელით</span>}
         </span>
       </MenuItem>
       {/* ბარაშკა პატარა: its own kind (the user, 2026-11-08) - one on each
