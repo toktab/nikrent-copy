@@ -98,6 +98,8 @@ export function soloPanels(pieces: Piece[], byId: Map<string, Material>, sketch:
     // A waler taken off this panel by hand (selected and deleted) - see
     // `Piece.boltsOff`; ავტომატურად თავიდან დასმა puts it back.
     if (a.p.boltsOff?.includes(WALER_OFF)) continue;
+    // Put down since the last reset: nothing is worked out for it (Piece.fresh).
+    if (a.p.fresh) continue;
     const aLo = a.across ? a.r.x : a.r.y;
     const aHi = a.across ? a.r.x + a.r.w : a.r.y + a.r.h;
     const aNear = a.across ? a.r.y : a.r.x;

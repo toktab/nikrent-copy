@@ -720,7 +720,12 @@ export function fullHeadTotals(
 }
 
 function allRods(pieces: Piece[], byId: Map<string, Material>, all: boolean): Rod[] {
-  const joints = inlineJoints(pieces, byId);
+  // No შტირი is worked out at a joint of a piece put down since the last
+  // reset (Piece.fresh) - nothing appears by itself.
+  const joints = inlineJoints(
+    pieces.filter((p) => !p.fresh),
+    byId,
+  );
   const reach = longestRod(byId) - ROD_OVERHANG_CM * 2;
   const gapBetween = (j: Joint, k: Joint) =>
     k.from >= j.to ? k.from - j.to : j.from >= k.to ? j.from - k.to : -1;

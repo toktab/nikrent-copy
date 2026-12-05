@@ -107,6 +107,14 @@ export interface Piece {
    */
   tpl?: string;
   tplInst?: string;
+  /**
+   * Put down (by hand, a fill, a template, a paste) since the last
+   * "ავტომატურად თავიდან დასმა". Nothing is worked out for it - no ვოლერი, no
+   * შტირი, no corner connector - until that button is pressed again (the
+   * user, 2026-12-05: panels added to test a template brought walers with
+   * them; "nothing is added by itself, only from the ჭანჭიკები menu").
+   */
+  fresh?: true;
 }
 
 /** Everything a material needs except its identity flags. */

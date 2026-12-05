@@ -185,6 +185,9 @@ const DRAG_THRESHOLD_PX = 3;
  */
 const EDGE_SNAP_PX = 12;
 
+/** True while "ავტომატურად თავიდან დასმა" commits - its pieces are not fresh (Piece.fresh). */
+let boltingNow = false;
+
 /** Settings that belong to one person on one machine, not to the company. */
 const PREF_KEYS = [
   'zoom',
@@ -1159,6 +1162,15 @@ export const useEditorStore = create<EditorState>()(
         set((s) => {
           const patch = fn(s);
           if (!Object.keys(patch).length) return {};
+          // Every piece that is new on the drawing - whatever put it there -
+          // is "fresh": nothing is worked out for it until the ჭანჭიკები
+          // menu's reset (see Piece.fresh). The reset itself is the exception.
+          if (patch.pieces && !boltingNow) {
+            const had = new Set(s.pieces.map((p) => p.id));
+            if (patch.pieces.some((p) => !had.has(p.id) && !p.fresh)) {
+              patch.pieces = patch.pieces.map((p) => (had.has(p.id) || p.fresh ? p : { ...p, fresh: true as const }));
+            }
+          }
           return {
             ...syncDoc(s, patch),
             past: [...s.past, snap(s)].slice(-HISTORY_LIMIT),
@@ -2757,9 +2769,17 @@ export const useEditorStore = create<EditorState>()(
           // Never the ბეტონზე სამაგრი: placed by hand, it is neither taken away nor
           // brought onto the drawing by a reset (the user, 2026-11-07).
           const chosen: KindsOn = { ...EVERY_KIND, ...kinds, holders: false };
+          boltingNow = true;
+          try {
           commit((s) => {
             const byId = new Map(s.materials.map((m) => [m.id, m]));
-            let pieces = resetBolts(s.pieces, byId, chosen);
+            // Everything on the drawing is worked out from now on - nothing is fresh.
+            const settled = s.pieces.map((p) => {
+              if (!p.fresh) return p;
+              const { fresh: _f, ...rest } = p;
+              return rest;
+            });
+            let pieces = resetBolts(settled, byId, chosen);
             // Connectors are never there by themselves: this is what puts them
             // on the joints the rule names - see `connectorCount`.
             if (chosen.connectors) pieces = materializeBolts(pieces, byId, s.materials, 'connectors', uid).pieces;
@@ -2770,6 +2790,9 @@ export const useEditorStore = create<EditorState>()(
             const left = new Set(pieces.map((p) => p.id));
             return { pieces, selectedIds: s.selectedIds.filter((id) => left.has(id)) };
           });
+          } finally {
+            boltingNow = false;
+          }
           // ...and every kind it put back is on the drawing from now on - this
           // is the one thing that brings ჭანჭიკები onto a drawing at all.
           set((s) => ({
