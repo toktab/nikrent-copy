@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
 import { BOLT_INFO, boltInfoCounts, infoCardOf, type BoltInfoId } from '../lib/boltInfo';
 import { isRod, rodLengthForWall, rodSpotOf } from '../lib/bolts';
+import { perMark } from '../lib/quantities';
 import { placedWalers, soloPanels, walerMaterialFor } from '../lib/walers';
 import type { Material, Piece } from '../types';
 
@@ -46,6 +47,12 @@ function thisOneLines(
   for (const { m, n, first } of by.values()) {
     const size = m.category === 'rod' || isRod(m) ? `${Math.max(m.w, m.h)} სმ` : `${m.w} × ${m.h} სმ`;
     out.push(`${m.name} - ${size}${n > 1 ? `, მონიშნულია ${n}` : ''}`);
+    // What the one mark means in real parts (the user, 2026-12-05).
+    const per = perMark(first, m, pieces, byId);
+    if (per) out.push(`ეს ნიშანი = ${per.each} ცალი - ${per.why}`);
+    else if (m.category === 'panel' || m.category === 'filler' || m.category === 'corner') {
+      out.push(`სიმაღლე ${m.h} სმ${(first.z ?? 0) > 0 ? ` · ძირიდან ${Math.round(first.z ?? 0)} სმ` : ''}`);
+    }
     if (isRod(m)) {
       const spot = rodSpotOf(first, m, pieces, byId);
       if (spot?.wall !== undefined) {

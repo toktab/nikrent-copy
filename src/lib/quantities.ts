@@ -3,18 +3,19 @@ import { boltInfoOf } from './boltInfo';
 import { pieceQty } from './geometry';
 import { boltTotals } from './boltMarks';
 import type { KindsOn } from './boltKinds';
-import { connectorMaterial, fullHeadTotals, isRod, rodSizes } from './bolts';
-import { isCrocodile, isFrog } from './clamps';
+import { CONNECTORS_PER_JOINT, connectorMaterial, fullHeadTotals, isRod, rodSizes } from './bolts';
+import { clampEach, isCrocodile, isFrog } from './clamps';
 import {
   cornerConnectorSpots,
   cornerConnectorTotals,
+  isFullHeadPart,
   isHalfHeadPart,
   isSmallNutPart,
   kindSpots,
   placedHeadCount,
   smallNutTotals,
 } from './cornerConnectors';
-import { isLatch, isNut, isPanelHolder } from './geometry';
+import { isConnector, isLatch, isNut, isPanelHolder } from './geometry';
 import { placedWalers, soloPanels, walerSizes, walerTotals } from './walers';
 
 /**
@@ -106,4 +107,48 @@ export function boltQuantities(
  */
 export function isCountedPart(m: Material): boolean {
   return boltInfoOf(m) !== null || m.category === 'waler' || isRod(m);
+}
+
+/**
+ * How many real parts one mark on the plan stands for, and why - what the
+ * right-hand card says when a ჭანჭიკი is clicked (the user, 2026-12-05: "I
+ * want to be able to check how much of a height is meant"). Null for a part
+ * that is just itself.
+ */
+export function perMark(
+  p: Piece,
+  m: Material,
+  pieces: Piece[],
+  byId: Map<string, Material>,
+): { each: number; why: string } | null {
+  const qty = pieceQty(p);
+  const times = qty > 1 ? ` × ${qty} (ამ ნიშნის რაოდენობა)` : '';
+  if (isConnector(m)) {
+    return { each: CONNECTORS_PER_JOINT * qty, why: `T-შეერთებაზე ${CONNECTORS_PER_JOINT} ცალი სიმაღლეზე${times}` };
+  }
+  if (isCrocodile(m) || isFrog(m)) {
+    const each = clampEach(p, m, pieces, byId);
+    const why =
+      each === 12
+        ? 'გარე კუთხე 300-ზე - 12 ცალი'
+        : each >= 4
+          ? '300-იან პანელზე - 4 ცალი სიმაღლეზე'
+          : '150 / 90-იან პანელზე - 2 ცალი სიმაღლეზე';
+    return { each: each * qty, why: why + times };
+  }
+  if (isHalfHeadPart(m) || isFullHeadPart(m)) {
+    const each = placedHeadCount(p, m, pieces, byId);
+    return {
+      each: each * qty,
+      why: (each >= 5 ? '300-იან პანელთან - 5 ცალი სიმაღლეზე' : '150 / 90-იან პანელთან (ან ცალკე) - 2 ცალი') + times,
+    };
+  }
+  if (m.category === 'post' || isSmallNutPart(m) || isPanelHolder(m)) {
+    return qty > 1 ? { each: qty, why: 'ამ ნიშნის რაოდენობა' } : null;
+  }
+  if (isRod(m) || isNut(m) || isLatch(m)) {
+    // One rod (nut, fix) per piece, stacked up the height: the stack is the count.
+    return qty > 1 ? { each: qty, why: 'ამ ნიშნის რაოდენობა' } : null;
+  }
+  return qty > 1 ? { each: qty, why: 'ამ ნიშნის რაოდენობა' } : null;
 }

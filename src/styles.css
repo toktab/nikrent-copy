@@ -7112,3 +7112,57 @@ kbd {
   color: #f5b041;
   border-color: rgba(245, 176, 65, 0.5);
 }
+
+/* Found pieces (findPieces): a bright pulsing ring so they cannot be missed. */
+.piece.found {
+  outline: calc(3px / var(--z, 1)) solid #ff3b81 !important;
+  outline-offset: calc(4px / var(--z, 1));
+  animation: piece-found 0.8s ease-in-out 6;
+  z-index: 60;
+}
+@keyframes piece-found {
+  0%,
+  100% {
+    outline-color: #ff3b81;
+    box-shadow: 0 0 0 calc(2px / var(--z, 1)) rgba(255, 59, 129, 0.25);
+  }
+  50% {
+    outline-color: #ffe14d;
+    box-shadow: 0 0 0 calc(14px / var(--z, 1)) rgba(255, 225, 77, 0.35);
+  }
+}
+
+/* მოძებნა row in the ჭანჭიკები menu (FindRow). */
+.bolts-find {
+  padding: 6px 12px 8px;
+}
+.bolts-find-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: 6px;
+}
+.bolts-find-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.bolts-find-chip {
+  border: 1px solid var(--border, #3a434e);
+  background: var(--stage);
+  color: inherit;
+  border-radius: 12px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bolts-find-chip:hover {
+  border-color: #ff3b81;
+  color: #fff;
+}
+.bolts-find-chip b {
+  margin-left: 3px;
+  color: #ff8fb5;
+}

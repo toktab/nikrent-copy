@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
 import { EVERY_KIND, type KindKey, type KindsOn } from '../lib/boltKinds';
 import { boltGroups, type BoltGroup } from '../lib/boltMarks';
+import { boltInfoOf } from '../lib/boltInfo';
 import { Menu, MenuItem, MenuLabel, MenuSep } from './Menu';
 import { Icon } from './Icon';
 import { ClampShape, ConnectorGlyph, NutGlyph, RING, WingShape } from './BoltLayer';
@@ -409,10 +410,11 @@ export function BoltsButton() {
             <rect x="2.5" y="11.5" width="9" height="2" fill="#4a525c" />
             <path d="M 8.5 5.5 H 11 V 7.5 H 8.5" fill="none" stroke="#163f78" strokeWidth="0.9" />
           </svg>
-          დგარი და თავი
+          დგარი
         </span>
       </MenuItem>
       <MenuSep />
+      <FindRow />
       <div className="bolts-reset-row">
         <MenuItem
           icon="reset"
@@ -505,5 +507,49 @@ function HardwareIcon() {
       <rect x="5.5" y="1" width="5" height="14" rx="2.5" />
       <rect x="1" y="5.5" width="14" height="5" rx="2.5" />
     </svg>
+  );
+}
+
+/**
+ * მოძებნა (the user, 2026-12-05): every ჭანჭიკი put on the drawing - by the
+ * reset or by hand - by kind; a click selects them all, frames them and makes
+ * them flash, so it is plain where they went.
+ */
+function FindRow() {
+  const pieces = useEditorStore((s) => s.pieces);
+  const materials = useEditorStore((s) => s.materials);
+  const findPieces = useEditorStore((s) => s.findPieces);
+  const kinds = useMemo(() => {
+    const byId = new Map(materials.map((m) => [m.id, m]));
+    const by = new Map<string, { name: string; ids: string[] }>();
+    for (const p of pieces) {
+      const m = byId.get(p.materialId);
+      if (!m || !(boltInfoOf(m) !== null || m.category === 'waler')) continue;
+      const had = by.get(m.id) ?? { name: m.name, ids: [] };
+      had.ids.push(p.id);
+      by.set(m.id, had);
+    }
+    return [...by.values()].sort((a, b) => b.ids.length - a.ids.length);
+  }, [pieces, materials]);
+  if (!kinds.length) return null;
+  return (
+    <div className="bolts-find">
+      <div className="bolts-find-head">
+        <Icon name="search" size={13} /> მოძებნე ნახაზზე
+      </div>
+      <div className="bolts-find-chips">
+        {kinds.map((k) => (
+          <button
+            key={k.name}
+            type="button"
+            className="bolts-find-chip"
+            title={`${k.name} - ${k.ids.length} ნიშანი: მოინიშნება და აციმციმდება`}
+            onClick={() => findPieces(k.ids)}
+          >
+            {k.name.length > 26 ? `${k.name.slice(0, 25)}…` : k.name} <b>{k.ids.length}</b>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

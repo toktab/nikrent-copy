@@ -634,6 +634,13 @@ export interface EditorState {
   zoomAt: (factor: number, screenX: number, screenY: number) => void;
   zoomBy: (factor: number) => void;
   fitToContent: () => void;
+  /**
+   * Find pieces: select them, frame them on screen and make them flash (the
+   * user, 2026-12-05: "show really highlighted where auto put them").
+   */
+  findPieces: (ids: string[]) => void;
+  /** pieces flashing after a find, cleared after a few seconds */
+  foundIds: string[];
   resetView: () => void;
 
   // ── actions: selection ──
@@ -1203,6 +1210,7 @@ export const useEditorStore = create<EditorState>()(
         measureReopened: null,
         selectedMeasureId: null,
         selectedMark: null,
+        foundIds: [],
         penPerimeter: 'free',
         penPoints: [],
         penRedo: [],
@@ -1376,6 +1384,31 @@ export const useEditorStore = create<EditorState>()(
               panY: pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2,
             };
           }),
+
+        findPieces: (ids) => {
+          set((s) => {
+            const want = new Set(ids);
+            const found = s.pieces.filter((p) => want.has(p.id));
+            if (!found.length) return { foundIds: [] };
+            const byId = new Map(s.materials.map((m) => [m.id, m]));
+            const b = projectedContentBounds(found, byId, s.surfaceView);
+            const view: Partial<EditorState> = {};
+            if (b) {
+              const pad = 90;
+              // Not closer than 2x: a single disc framed alone fills the screen.
+              const zoom = Math.min(
+                2,
+                MAX_ZOOM,
+                Math.max(MIN_ZOOM, Math.min((s.stageW - 2 * pad) / Math.max(b.w, 1), (s.stageH - 2 * pad) / Math.max(b.h, 1))),
+              );
+              view.zoom = zoom;
+              view.panX = pad - b.x * zoom + (s.stageW - 2 * pad - b.w * zoom) / 2;
+              view.panY = pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2;
+            }
+            return { ...view, selectedIds: found.map((p) => p.id), selectedSketchIds: [], foundIds: found.map((p) => p.id) };
+          });
+          setTimeout(() => set({ foundIds: [] }), 6000);
+        },
 
         resetView: () => set({ ...DEFAULT_VIEW }),
 
