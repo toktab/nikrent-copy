@@ -7456,3 +7456,5 @@ kbd {
   color: #ffc766;
   font-size: 13.5px;
 }
+.calc-rule-edit.formula input { width: 170px; text-align: left; font-variant-numeric: tabular-nums; }
+.calc-rule-live { font-size: 13px; font-weight: 600; color: var(--muted); min-width: 70px; }

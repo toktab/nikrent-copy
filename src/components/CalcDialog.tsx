@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
 import { useCanEditDrawings } from '../store/useAuthStore';
 import { explainAmounts, explainArea, type ExplainLine, type LineRule } from '../lib/explain';
-import { ruleCount } from '../lib/calcRules';
+import { evalFormula, ruleCount } from '../lib/calcRules';
 import { calcRulesServerMissing } from '../lib/calcRulesRepo';
 import { isConfigured } from '../lib/supabase';
 import { Icon } from './Icon';
@@ -124,6 +124,8 @@ export function CalcDialog() {
 }
 
 const fmt = (v: number) => (Math.round(v * 1000) / 1000).toString();
+/** A formula without spaces or the ways of writing "times", to tell the general one typed back. */
+const normalize = (t: string) => t.replace(/\s+/g, '').replace(/[×xX*·]/g, '*').replace(/,/g, '.');
 
 function CalcLine({
   line,
@@ -139,14 +141,22 @@ function CalcLine({
   const rule = line.rule;
   const changed = !!rule && Math.abs(rule.value - rule.base) > 1e-9;
   const save = (r: LineRule) => {
-    const text = (draft ?? '').trim().replace(',', '.');
+    const text = (draft ?? '').trim();
     setDraft(null);
     if (!text) return;
-    const n = Number(text);
+    if (r.kind === 'area') {
+      // The formula itself is edited (the user, 2026-12-06): "0.75 × 3" can
+      // become "0.8 × 3", and it is kept as typed.
+      const n = evalFormula(text);
+      if (n === null || n < 0) return;
+      const same = Math.abs(n - r.base) < 1e-9 && normalize(text) === normalize(r.baseText);
+      setCalcRule({ kind: 'area', key: r.materialId, value: same ? null : n, text });
+      return;
+    }
+    const n = Number(text.replace(',', '.'));
     if (!Number.isFinite(n) || n < 0) return;
-    const key = r.kind === 'area' ? r.materialId : r.key;
     // The program's own number back is no rule at all.
-    setCalcRule({ kind: r.kind, key, value: Math.abs(n - r.base) < 1e-9 ? null : n });
+    setCalcRule({ kind: 'each', key: r.key, value: Math.abs(n - r.base) < 1e-9 ? null : n });
   };
   const reset = (r: LineRule) => setCalcRule({ kind: r.kind, key: r.kind === 'area' ? r.materialId : r.key, value: null });
 
@@ -181,12 +191,12 @@ function CalcLine({
           if (f.kind === 'rule' && rule && canEdit) {
             if (draft !== null) {
               return (
-                <span key={i} className="calc-rule-edit">
+                <span key={i} className={`calc-rule-edit${rule.kind === 'area' ? ' formula' : ''}`}>
                   {rule.kind === 'each' && '× '}
                   <input
-                    type="number"
+                    type={rule.kind === 'area' ? 'text' : 'number'}
                     min={0}
-                    step={rule.kind === 'area' ? 0.01 : 1}
+                    step={1}
                     value={draft}
                     autoFocus
                     onChange={(e) => setDraft(e.target.value)}
@@ -195,9 +205,17 @@ function CalcLine({
                       if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                       if (e.key === 'Escape') setDraft(null);
                     }}
-                    aria-label={rule.kind === 'area' ? 'ფართობი თითოზე, მ²' : 'ცალი ერთ ადგილზე'}
+                    aria-label={rule.kind === 'area' ? 'ფორმულა თითოზე, მ' : 'ცალი ერთ ადგილზე'}
+                    title={rule.kind === 'area' ? 'მაგ. 0.8 × 3 ან (0.2 + 0.2) × 3' : undefined}
                   />
-                  {rule.kind === 'area' && ' მ²'}
+                  {rule.kind === 'area' && (
+                    <span className="calc-rule-live">
+                      {(() => {
+                        const v = evalFormula(draft);
+                        return v === null ? 'ფორმულა არასწორია' : `= ${fmt(v)} მ²`;
+                      })()}
+                    </span>
+                  )}
                 </span>
               );
             }
@@ -208,7 +226,7 @@ function CalcLine({
                 {...tipHandlers(`${f.tip}. დააჭირე შესაცვლელად - შეიცვლება ყველგან`, onTip)}
                 onClick={() => {
                   onTip(null);
-                  setDraft(fmt(rule.value));
+                  setDraft(rule.kind === 'area' ? rule.text : fmt(rule.value));
                 }}
               >
                 {f.text}

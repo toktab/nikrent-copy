@@ -42,6 +42,25 @@ describe('დათვლა - editable general rules (2026-12-06)', () => {
   });
 
   it('junk from storage or a file is dropped', () => {
-    expect(normalizeCalcRules({ area: { a: -1, b: 2, c: 'x' }, each: null })).toEqual({ area: { b: 2 }, each: {} });
+    expect(normalizeCalcRules({ area: { a: -1, b: 2, c: 'x' }, each: null })).toEqual({ area: { b: 2 }, areaText: {}, each: {} });
+  });
+});
+
+describe('a typed area formula (2026-12-06)', () => {
+  it('works out what people write', async () => {
+    const { evalFormula } = await import('../calcRules');
+    expect(evalFormula('0.75 × 3')).toBeCloseTo(2.25);
+    expect(evalFormula('0,8x3')).toBeCloseTo(2.4);
+    expect(evalFormula('(0.2 + 0.2) * 3')).toBeCloseTo(1.2);
+    expect(evalFormula('2.25')).toBe(2.25);
+    expect(evalFormula('3 / 0')).toBeNull();
+    expect(evalFormula('alert(1)')).toBeNull();
+    expect(evalFormula('0.75 ×')).toBeNull();
+  });
+  it('the line shows the typed formula', () => {
+    setCalcRules({ area: { 'panel-75x300': 2.4 }, areaText: { 'panel-75x300': '0.8 × 3' }, each: {} });
+    const { lines } = explainArea([{ id: 'p', materialId: 'panel-75x300', x: 0, y: 0, rot: 0 }], byId);
+    expect(lines[0].factors[0].text).toBe('0.8 × 3');
+    expect(lines[0].rule).toMatchObject({ kind: 'area', text: '0.8 × 3', baseText: '0.75 × 3', value: 2.4 });
   });
 });
