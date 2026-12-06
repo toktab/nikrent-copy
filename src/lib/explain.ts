@@ -4,7 +4,7 @@ import { boltGroups, type BoltGroup } from './boltMarks';
 import { fullHeadTotals } from './bolts';
 import { cornerConnectorSpots, cornerConnectorTotals, kindSpots, smallNutTotals } from './cornerConnectors';
 import { baseAreaM2, isInnerCornerMaterial, unitAreaM2 } from './bom';
-import { eachKey, type EachLine } from './calcRules';
+import { areaRuleText, eachKey, type EachLine } from './calcRules';
 import { pieceQty } from './geometry';
 import { placedWalers, soloPanels, walerTotals } from './walers';
 
@@ -29,7 +29,16 @@ export interface Factor {
  * one place holds.
  */
 export type LineRule =
-  | { kind: 'area'; materialId: string; base: number; value: number; /** "0.75 × 3" */ baseText: string }
+  | {
+      kind: 'area';
+      materialId: string;
+      base: number;
+      value: number;
+      /** the general formula, "0.75 × 3" */
+      baseText: string;
+      /** the formula in use - the typed one, or the general one */
+      text: string;
+    }
   | { kind: 'each'; key: string; base: number; value: number };
 
 export interface ExplainLine {
@@ -68,10 +77,10 @@ export function explainArea(
       name: m.name,
       factors: [
         {
-          text: changed ? num(each) : `${width} × ${num(h)}`,
+          text: changed ? (areaRuleText(m.id) ?? num(each)) : `${width} × ${num(h)}`,
           kind: 'rule',
           tip: changed
-            ? `ხელით შეცვლილი წესი: თითო ${m.name} ითვლება ${num(each)} მ². ორიგინალი ფორმულა - ${width} × ${num(h)} = ${num(base)} მ²`
+            ? `ხელით შეცვლილი წესი: თითო ${m.name} ითვლება ${areaRuleText(m.id) ? `${areaRuleText(m.id)} = ` : ''}${num(each)} მ². ორიგინალი ფორმულა - ${width} × ${num(h)} = ${num(base)} მ²`
             : inner
             ? `ზოგადი ფორმულა თითო ${m.name}-ის დასათვლელად: ორივე ფეხი ეხება ბეტონს - ${m.w} + ${m.w} სმ = ${num((2 * m.w) / 100)} მ სიგანე × ${m.h} სმ = ${num(h)} მ სიმაღლე`
             : `ზოგადი ფორმულა თითო ${m.name}-ის დასათვლელად: სიგანე ${m.w} სმ = ${num(m.w / 100)} მ × სიმაღლე ${m.h} სმ = ${num(h)} მ`,
@@ -83,7 +92,14 @@ export function explainArea(
         },
       ],
       result: `${num(sum)} მ²`,
-      rule: { kind: 'area', materialId: m.id, base, value: each, baseText: `${width} × ${num(h)}` },
+      rule: {
+        kind: 'area',
+        materialId: m.id,
+        base,
+        value: each,
+        baseText: `${width} × ${num(h)}`,
+        text: changed ? (areaRuleText(m.id) ?? num(each)) : `${width} × ${num(h)}`,
+      },
     });
   }
   return { lines, total: Math.round(total * 100) / 100 };

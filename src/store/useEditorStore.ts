@@ -814,7 +814,7 @@ export interface EditorState {
   setPdfVisibility: (patch: Partial<PdfVisibility>) => void;
   setPdfSizes: (patch: Partial<PdfSizes>) => void;
   /** one rule set (a number) or back to the program's own (null) - see calcRules.ts */
-  setCalcRule: (rule: { kind: 'area' | 'each'; key: string; value: number | null }) => void;
+  setCalcRule: (rule: { kind: 'area' | 'each'; key: string; value: number | null; text?: string }) => void;
   /** every rule back to the program's own */
   resetCalcRules: () => void;
   /** rules read from the server or a backup, taken without saving them again */
@@ -2665,12 +2665,23 @@ export const useEditorStore = create<EditorState>()(
         setPdfVisibility: (patch) =>
           set((s) => ({ pdfVisibility: normalizePdfVisibility({ ...s.pdfVisibility, ...patch }) })),
         setPdfSizes: (patch) => set((s) => ({ pdfSizes: normalizePdfSizes({ ...s.pdfSizes, ...patch }) })),
-        setCalcRule: ({ kind, key, value }) => {
+        setCalcRule: ({ kind, key, value, text }) => {
           const now = get().calcRules;
           const table = { ...(kind === 'area' ? now.area : now.each) };
-          if (value === null || !Number.isFinite(value) || value < 0) delete table[key];
-          else table[key] = value;
-          const next: CalcRules = kind === 'area' ? { ...now, area: table } : { ...now, each: table };
+          const texts = { ...(now.areaText ?? {}) };
+          if (value === null || !Number.isFinite(value) || value < 0) {
+            delete table[key];
+            delete texts[key];
+          } else {
+            table[key] = value;
+            // The formula as typed, "0.8 × 3", is what the line then shows.
+            if (kind === 'area') {
+              if (text?.trim()) texts[key] = text.trim();
+              else delete texts[key];
+            }
+          }
+          const next: CalcRules =
+            kind === 'area' ? { ...now, area: table, areaText: texts } : { ...now, each: table };
           takeRules(next);
           void saveServerRules(next).then(
             (where) => set({ calcRulesSaved: where }),

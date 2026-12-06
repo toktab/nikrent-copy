@@ -21,6 +21,8 @@
 export interface CalcRules {
   /** m² for one piece, by material id */
   area: Record<string, number>;
+  /** the formula typed for it, "0.8 × 3", shown in its place (2026-12-06) */
+  areaText?: Record<string, string>;
   /** parts at one place, by `${line}:${what the program works out}` */
   each: Record<string, number>;
 }
@@ -94,7 +96,71 @@ export function normalizeCalcRules(raw: unknown): CalcRules {
     }
     return out;
   };
-  return { area: clean(r.area), each: clean(r.each) };
+  const area = clean(r.area);
+  const areaText: Record<string, string> = {};
+  if (r.areaText && typeof r.areaText === 'object') {
+    for (const [k, v] of Object.entries(r.areaText as Record<string, unknown>)) {
+      if (k in area && typeof v === 'string' && v.trim()) areaText[k] = v.trim().slice(0, 80);
+    }
+  }
+  return { area, areaText, each: clean(r.each) };
+}
+
+/** The formula typed for a part's area, if one was. */
+export function areaRuleText(materialId: string): string | null {
+  return current.area[materialId] !== undefined ? (current.areaText?.[materialId] ?? null) : null;
+}
+
+/**
+ * A formula as people write it - "0.75 × 3", "(0.2 + 0.2) * 3", "0,8x3" -
+ * worked out. Numbers, + - × x * / · and brackets only; null when it is not
+ * one. No eval: a rule is typed by a person and kept for everyone.
+ */
+export function evalFormula(text: string): number | null {
+  const src = text.replace(/,/g, '.').replace(/[×xX·]/g, '*').replace(/\s+/g, '');
+  if (!src || /[^0-9.+\-*/()]/.test(src)) return null;
+  let i = 0;
+  const peek = () => src[i];
+  const num = (): number | null => {
+    if (peek() === '(') {
+      i++;
+      const v = sum();
+      if (v === null || peek() !== ')') return null;
+      i++;
+      return v;
+    }
+    if (peek() === '-') {
+      i++;
+      const v = num();
+      return v === null ? null : -v;
+    }
+    const m = /^\d*\.?\d+|^\d+\./.exec(src.slice(i));
+    if (!m) return null;
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const product = (): number | null => {
+    let v = num();
+    while (v !== null && (peek() === '*' || peek() === '/')) {
+      const op = src[i++];
+      const r = num();
+      if (r === null) return null;
+      v = op === '*' ? v * r : r === 0 ? null : v / r;
+    }
+    return v;
+  };
+  const sum = (): number | null => {
+    let v = product();
+    while (v !== null && (peek() === '+' || peek() === '-')) {
+      const op = src[i++];
+      const r = product();
+      if (r === null) return null;
+      v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  };
+  const v = sum();
+  return v !== null && i === src.length && Number.isFinite(v) ? v : null;
 }
 
 export function ruleCount(rules: CalcRules): number {
