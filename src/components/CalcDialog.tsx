@@ -137,6 +137,7 @@ function CalcLine({
   canEdit: boolean;
 }) {
   const setCalcRule = useEditorStore((s) => s.setCalcRule);
+  const setAreaOff = useEditorStore((s) => s.setAreaOff);
   const [draft, setDraft] = useState<string | null>(null);
   const rule = line.rule;
   const changed = !!rule && Math.abs(rule.value - rule.base) > 1e-9;
@@ -161,9 +162,26 @@ function CalcLine({
   const reset = (r: LineRule) => setCalcRule({ kind: r.kind, key: r.kind === 'area' ? r.materialId : r.key, value: null });
 
   return (
-    <div className={`calc-line${changed ? ' ruled' : ''}`}>
+    <div className={`calc-line${changed ? ' ruled' : ''}${line.off ? ' off' : ''}`}>
       <div className="calc-name">
-        {line.name}
+        {rule?.kind === 'area' ? (
+          // In or out of the area count (the user, 2026-12-06): on by
+          // default; off greys the line and leaves it out of every total.
+          <label
+            className="calc-area-check"
+            title={line.off ? 'ფართობში არ ითვლება - ჩართე, რომ დაემატოს' : 'ფართობში ითვლება - გამორთე, რომ არ დაემატოს'}
+          >
+            <input
+              type="checkbox"
+              checked={!line.off}
+              disabled={!canEdit}
+              onChange={(e) => setAreaOff(rule.materialId, !e.target.checked)}
+            />
+            <span>{line.name}</span>
+          </label>
+        ) : (
+          line.name
+        )}
         {rule && (
           <span className={`calc-rule-tag${changed ? ' changed' : ''}`}>
             {changed ? (

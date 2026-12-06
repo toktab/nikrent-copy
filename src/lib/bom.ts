@@ -2,7 +2,7 @@ import type { Category, DrawingDoc, Material, Piece } from '../types';
 import { boltQuantities, isCountedPart } from './quantities';
 import { pieceQty } from './geometry';
 import type { KindsOn } from './boltKinds';
-import { areaRule } from './calcRules';
+import { areaRule, isAreaOff } from './calcRules';
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories';
 import { isLinear, lengthCm } from './geometry';
 import {
@@ -93,6 +93,12 @@ export function unitLengthM(m: Material): number {
  * (2026-12-06), else the general formula (`baseAreaM2`).
  */
 export function unitAreaM2(m: Material): number {
+  // Switched off in დათვლა: adds nothing to any area (2026-12-06).
+  return isAreaOff(m.id) ? 0 : ruledAreaM2(m);
+}
+
+/** The m² of one piece by the rule or the formula, whether or not it is switched off. */
+export function ruledAreaM2(m: Material): number {
   return areaRule(m.id) ?? baseAreaM2(m);
 }
 

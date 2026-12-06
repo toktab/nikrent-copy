@@ -3,8 +3,8 @@ import type { KindsOn } from './boltKinds';
 import { boltGroups, type BoltGroup } from './boltMarks';
 import { fullHeadTotals } from './bolts';
 import { cornerConnectorSpots, cornerConnectorTotals, kindSpots, smallNutTotals } from './cornerConnectors';
-import { baseAreaM2, isInnerCornerMaterial, unitAreaM2 } from './bom';
-import { areaRuleText, eachKey, type EachLine } from './calcRules';
+import { baseAreaM2, isInnerCornerMaterial, ruledAreaM2 } from './bom';
+import { areaRuleText, eachKey, isAreaOff, type EachLine } from './calcRules';
 import { pieceQty } from './geometry';
 import { placedWalers, soloPanels, walerTotals } from './walers';
 
@@ -46,6 +46,8 @@ export interface ExplainLine {
   factors: Factor[];
   result: string;
   rule?: LineRule;
+  /** switched off in the area count - shown grey, left out of the total (2026-12-06) */
+  off?: boolean;
 }
 
 const num = (v: number) => (Math.round(v * 1000) / 1000).toString();
@@ -58,7 +60,7 @@ export function explainArea(
   const count = new Map<string, number>();
   for (const p of pieces) {
     const m = byId.get(p.materialId);
-    if (!m || unitAreaM2(m) <= 0) continue;
+    if (!m || ruledAreaM2(m) <= 0) continue;
     count.set(m.id, (count.get(m.id) ?? 0) + pieceQty(p));
   }
   const lines: ExplainLine[] = [];
@@ -66,15 +68,17 @@ export function explainArea(
   for (const [id, n] of [...count].sort((a, b) => b[1] - a[1])) {
     const m = byId.get(id)!;
     const h = m.h / 100;
-    const each = unitAreaM2(m);
+    const each = ruledAreaM2(m);
+    const off = isAreaOff(m.id);
     const base = baseAreaM2(m);
     const changed = Math.abs(each - base) > 1e-9;
     const sum = Math.round(each * n * 100) / 100;
-    total += each * n;
+    if (!off) total += each * n;
     const inner = isInnerCornerMaterial(m);
     const width = inner ? `(${num(m.w / 100)} + ${num(m.w / 100)})` : num(m.w / 100);
     lines.push({
       name: m.name,
+      off,
       factors: [
         {
           text: changed ? (areaRuleText(m.id) ?? num(each)) : `${width} × ${num(h)}`,

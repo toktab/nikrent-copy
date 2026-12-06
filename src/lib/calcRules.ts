@@ -25,6 +25,8 @@ export interface CalcRules {
   areaText?: Record<string, string>;
   /** parts at one place, by `${line}:${what the program works out}` */
   each: Record<string, number>;
+  /** parts switched off in the area count - none of them adds to the area (2026-12-06) */
+  areaOff?: Record<string, true>;
 }
 
 export const EMPTY_RULES: CalcRules = { area: {}, each: {} };
@@ -103,7 +105,16 @@ export function normalizeCalcRules(raw: unknown): CalcRules {
       if (k in area && typeof v === 'string' && v.trim()) areaText[k] = v.trim().slice(0, 80);
     }
   }
-  return { area, areaText, each: clean(r.each) };
+  const areaOff: Record<string, true> = {};
+  if (r.areaOff && typeof r.areaOff === 'object') {
+    for (const [k, v] of Object.entries(r.areaOff as Record<string, unknown>)) if (v === true) areaOff[k] = true;
+  }
+  return { area, areaText, each: clean(r.each), areaOff };
+}
+
+/** A part switched off in the area count: it adds nothing to any area total. */
+export function isAreaOff(materialId: string): boolean {
+  return current.areaOff?.[materialId] === true;
 }
 
 /** The formula typed for a part's area, if one was. */
@@ -164,5 +175,5 @@ export function evalFormula(text: string): number | null {
 }
 
 export function ruleCount(rules: CalcRules): number {
-  return Object.keys(rules.area).length + Object.keys(rules.each).length;
+  return Object.keys(rules.area).length + Object.keys(rules.each).length + Object.keys(rules.areaOff ?? {}).length;
 }
