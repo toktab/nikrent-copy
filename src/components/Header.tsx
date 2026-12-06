@@ -26,6 +26,7 @@ import { Icon } from './Icon';
 import { RemainingButton } from './RemainingButton';
 import { BoltsButton } from './BoltsButton';
 import { ReplaceButton } from './ReplaceButton';
+import { SearchButton } from './SearchButton';
 import { ProblemsButton } from './ProblemsButton';
 import { FillAllButton } from './FillAllButton';
 import { SimpleSteps } from './SimpleSteps';
@@ -352,6 +353,7 @@ export function Header() {
         <ProblemsButton />
         <RemainingButton />
         <BoltsButton />
+        <SearchButton />
         <ReplaceButton />
 
         {/* The architect's own sheet, faint under the drawing. Up here with
