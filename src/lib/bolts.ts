@@ -5,6 +5,7 @@ import { isConnector, isLatch, isLinear, isNut, normalizeRot, pieceBounds, planH
 import { isCrocodile, isFrog } from './clamps';
 import { isFullHeadPart, placedHeadCount } from './cornerConnectors';
 import { cornerLeg } from './shapePath';
+import { ruledEach } from './calcRules';
 
 /**
  * Where the drawing needs a კონექტორი (tie bolt), worked out from what is placed.
@@ -712,10 +713,13 @@ export function fullHeadTotals(
   }
   const by = new Map<number, number>();
   for (const n of each) by.set(n, (by.get(n) ?? 0) + 1);
+  // Counted by the დათვლა rule for each height, when one is set (2026-12-06).
   return {
-    total: each.reduce((a, b) => a + b, 0),
+    total: each.reduce((a, b) => a + ruledEach('full', b), 0),
     walers: fromWalers,
-    groups: [...by].map(([e, places]) => ({ places, each: e })).sort((a, b) => b.each - a.each),
+    groups: [...by]
+      .map(([e, places]) => ({ places, each: ruledEach('full', e), base: e }))
+      .sort((a, b) => b.base - a.base),
   };
 }
 

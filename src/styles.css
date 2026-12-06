@@ -7408,3 +7408,51 @@ kbd {
 }
 .pdf-values-tag.changed { color: #ffc766; font-weight: 600; }
 .pdf-values-undo { width: 24px; height: 24px; }
+
+/* დათვლა's editable rules (2026-12-06): the green rule is a button that
+   turns into a field; each line says ORIGINAL or CHANGED. */
+.calc-chip-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calc-chip-edit svg { opacity: 0.7; }
+.calc-rule-edit { display: inline-flex; align-items: center; gap: 4px; color: #7fe0b4; font-weight: 600; }
+.calc-rule-edit input {
+  width: 84px;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 4px 8px;
+  text-align: right;
+  border: 1px solid rgba(113, 197, 117, 0.8);
+  background: var(--well);
+  color: var(--text);
+  border-radius: var(--r);
+}
+.calc-name { display: flex; flex-direction: column; gap: 3px; }
+.calc-rule-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #7fe0b4;
+}
+.calc-rule-tag.changed { color: #ffc766; font-weight: 600; }
+.calc-rule-undo { width: 22px; height: 22px; }
+.calc-line.ruled .calc-result { color: #ffc766; }
+.calc-rules-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -6px 0 14px;
+  padding: 8px 14px;
+  border-radius: var(--r-lg);
+  background: rgba(239, 168, 49, 0.12);
+  color: #ffc766;
+  font-size: 13.5px;
+}

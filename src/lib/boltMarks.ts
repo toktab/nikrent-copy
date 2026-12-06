@@ -1,6 +1,7 @@
 import type { Material, Piece } from '../types';
 import { EVERY_KIND, type KindsOn } from './boltKinds';
 import { pieceQty } from './geometry';
+import { ruleGroups } from './calcRules';
 import { placedWalers, soloPanels, WALER_RODS_EACH } from './walers';
 import { cornerConnectorSpots } from './cornerConnectors';
 import { isConnector, isPanelHolder, normalizeRot, planW } from './geometry';
@@ -153,6 +154,8 @@ function clampTotal(pieces: Piece[], byId: Map<string, Material>, is: (m: Materi
 export interface BoltGroup {
   places: number;
   each: number;
+  /** what the program worked out at each place, before a დათვლა rule (2026-12-06) */
+  base?: number;
 }
 
 const spotKey = (p: { x: number; y: number }) => `${Math.round(p.x)}:${Math.round(p.y)}`;
@@ -239,18 +242,21 @@ export function boltGroups(
       clampEach(p, m, pieces, byId),
     ]);
 
+  // Each kind's "so many at a place" goes through the rules set in დათვლა
+  // (2026-12-06), so the menu, the list and the PDF all count by them.
   return {
-    crocodiles: on.crocodiles ? grouped(clampUnits(isCrocodile)) : [],
-    frogs: on.frogs ? grouped(clampUnits(isFrog)) : [],
+    crocodiles: ruleGroups('crocodiles', on.crocodiles ? grouped(clampUnits(isCrocodile)) : []),
+    frogs: ruleGroups('frogs', on.frogs ? grouped(clampUnits(isFrog)) : []),
     // დგარი და თავი: one each, wherever it stands.
-    props: on.props
-      ? grouped(placed((m) => m.category === 'post').map(({ p }): [string, number] => [p.id, 1]))
-      : [],
-    connectors: on.connectors ? grouped(connectors) : [],
-    rods: on.rods ? grouped(rods) : [],
-    nuts: grouped(nuts),
-    latches: on.latches ? grouped(latches) : [],
-    holders: on.holders ? grouped(holders) : [],
+    props: ruleGroups(
+      'props',
+      on.props ? grouped(placed((m) => m.category === 'post').map(({ p }): [string, number] => [p.id, 1])) : [],
+    ),
+    connectors: ruleGroups('connectors', on.connectors ? grouped(connectors) : []),
+    rods: ruleGroups('rods', on.rods ? grouped(rods) : []),
+    nuts: ruleGroups('nuts', grouped(nuts)),
+    latches: ruleGroups('latches', on.latches ? grouped(latches) : []),
+    holders: ruleGroups('holders', on.holders ? grouped(holders) : []),
   };
 }
 

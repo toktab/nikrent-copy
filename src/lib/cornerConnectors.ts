@@ -1,5 +1,6 @@
 import type { Material, Piece } from '../types';
 import { pieceBounds, type Rect } from './geometry';
+import { ruledEach, type EachLine } from './calcRules';
 
 /**
  * კუთხის კონექტორი 25 სმ at an outside corner (the user, 2026-11-04 - the
@@ -92,8 +93,10 @@ export function smallNutTotals(
   const by = new Map<number, number>();
   for (const n of each) by.set(n, (by.get(n) ?? 0) + 1);
   return {
-    total: each.reduce((a, b) => a + b, 0),
-    groups: [...by].map(([e, places]) => ({ places, each: e })).sort((a, b) => b.each - a.each),
+    total: each.reduce((a, b) => a + ruledEach('small', b), 0),
+    groups: [...by]
+      .map(([e, places]) => ({ places, each: ruledEach('small', e), base: e }))
+      .sort((a, b) => b.base - a.base),
   };
 }
 
@@ -310,26 +313,31 @@ export function kindSpots(
 }
 
 export function cornerConnectorTotals(spots: CornerConnectorSpot[]): CornerConnectorTotals {
-  const grouped = (list: CornerConnectorSpot[]) => {
+  // Each place counted by the დათვლა rule for its kind and height, when one
+  // is set (2026-12-06).
+  const grouped = (list: CornerConnectorSpot[], line: EachLine) => {
     const by = new Map<number, number>();
     for (const s of list) by.set(s.count, (by.get(s.count) ?? 0) + 1);
-    return [...by].map(([each, places]) => ({ places, each })).sort((a, b) => b.each - a.each);
+    return [...by]
+      .map(([base, places]) => ({ places, each: ruledEach(line, base), base }))
+      .sort((a, b) => b.base - a.base);
   };
+  const sum = (list: CornerConnectorSpot[], line: EachLine) => list.reduce((n, s) => n + ruledEach(line, s.count), 0);
   const fit = spots.filter((s) => !s.inner && s.filler === 5);
   const half = spots.filter((s) => !s.inner && s.filler === 10);
   const inside = spots.filter((s) => s.inner);
-  const innerConnectors = inside.reduce((n, s) => n + s.count, 0);
-  const connectors = fit.reduce((n, s) => n + s.count, 0);
-  const halfHead = half.reduce((n, s) => n + s.count, 0);
+  const innerConnectors = sum(inside, 'inner');
+  const connectors = sum(fit, 'cc');
+  const halfHead = sum(half, 'half');
   return {
     connectors,
     // A ქანჩი + დისკო on the outer end of every one of either.
     nuts: connectors + halfHead,
-    groups: grouped(fit),
+    groups: grouped(fit, 'cc'),
     halfHead,
-    halfGroups: grouped(half),
+    halfGroups: grouped(half, 'half'),
     innerConnectors,
     smallNuts: innerConnectors,
-    innerGroups: grouped(inside),
+    innerGroups: grouped(inside, 'inner'),
   };
 }

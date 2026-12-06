@@ -63,7 +63,7 @@ describe('ბარაშკა პატარა - its own kind (the user, 202
     ];
     const inner = { dir: 'h' as const, at: 0, from: 0, to: 25, outer: { x: 0, y: 0 }, filler: 5, inner: true, count: 5, takeOff: [] };
     const outer = { ...inner, inner: false };
-    expect(smallNutTotals([inner, outer], pieces, byId)).toEqual({ total: 10, groups: [{ places: 2, each: 5 }] });
+    expect(smallNutTotals([inner, outer], pieces, byId)).toEqual({ total: 10, groups: [{ places: 2, each: 5, base: 5 }] });
   });
 });
 

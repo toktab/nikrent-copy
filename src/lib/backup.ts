@@ -13,6 +13,8 @@ import {
 } from './templates';
 import { listCustomAlgorithms, saveCustomAlgorithm } from './customAlgorithms';
 import { readSnapshotCache } from './backupCache';
+import { getCalcRules, normalizeCalcRules, ruleCount, type CalcRules } from './calcRules';
+import { saveServerRules } from './calcRulesRepo';
 
 /**
  * სარეზერვო ასლი - the whole company's data in one text file, and back
@@ -47,6 +49,8 @@ export interface BackupFile {
   /** null when they could not be read - not the same as "there were none" */
   templates: Template[] | null;
   customAlgorithms: { name: string; source: string }[] | null;
+  /** the დათვლა window's general rules (2026-12-06); missing in older files */
+  calcRules?: CalcRules;
 }
 
 export interface BackupCounts {
@@ -154,6 +158,7 @@ function file(source: BackupSource, data: DataSnapshot, rest: Partial<BackupFile
     documents: data.documents,
     templates: null,
     customAlgorithms: null,
+    calcRules: getCalcRules(),
     ...rest,
   };
 }
@@ -304,6 +309,7 @@ export function parseBackup(text: string): ParsedBackup {
       documents,
       templates,
       customAlgorithms,
+      ...(r.calcRules ? { calcRules: normalizeCalcRules(r.calcRules) } : {}),
     },
   };
 }
@@ -318,6 +324,8 @@ export interface RestoreHooks {
   /** with a server: push what is queued first, and reload everything after */
   flush: () => Promise<void>;
   reload: () => Promise<void>;
+  /** take the file's დათვლა rules on screen */
+  adoptRules?: (rules: CalcRules) => void;
 }
 
 /**
@@ -347,6 +355,13 @@ export async function restoreBackup(backup: BackupFile, mode: ImportMode, hooks:
   if (backup.templates) await importTemplates(backup.templates, mode === 'replace');
   if (backup.customAlgorithms) {
     for (const a of backup.customAlgorithms) await saveCustomAlgorithm(a.name, a.source);
+  }
+
+  // The rules count only when the file has any: an older file, or one with
+  // none set, leaves the ones in use alone.
+  if (backup.calcRules && ruleCount(backup.calcRules) > 0) {
+    await saveServerRules(backup.calcRules);
+    hooks.adoptRules?.(backup.calcRules);
   }
 
   if (isConfigured) await hooks.reload();

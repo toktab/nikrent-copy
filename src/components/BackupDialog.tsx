@@ -126,6 +126,7 @@ export function BackupDialog() {
           return { materials: s.materials, warehouses: s.warehouses, documents: s.documents };
         },
         adopt: (data) => store.hydrateFromServer(data, { restoreBuiltins: true }),
+        adoptRules: (rules) => store.adoptCalcRules(rules),
         flush,
         // The DataGate order: the server's data becomes the baseline first, so
         // the hydrate is not mistaken for edits and pushed straight back up.

@@ -8,6 +8,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import type { DataSnapshot } from '../lib/syncDiff';
 import { startSnapshotMirror } from '../lib/backupCache';
 import { exportBackupNow } from './BackupDialog';
+import { fetchServerRules } from '../lib/calcRulesRepo';
 
 /**
  * Loads company data from the server before the editor is shown, and offers a
@@ -62,6 +63,15 @@ export function DataGate({ children }: { children: ReactNode }) {
       }
 
       hydrate(snapshot, { restoreBuiltins: role === 'admin' });
+      // The company's დათვლა rules (2026-12-06). Not waited for: until they
+      // come, the counts use the ones this browser last had.
+      void fetchServerRules()
+        .then((rules) => {
+          if (rules) useEditorStore.getState().adoptCalcRules(rules);
+        })
+        .catch(() => {
+          // Unreadable for now: this browser's copy stands.
+        });
       // A copy in this browser for the backup export, for the day the
       // database will not answer.
       stopMirror.current?.();

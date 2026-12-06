@@ -1,6 +1,7 @@
 import type { Material, Piece, SketchPath } from '../types';
 import { pieceBounds, pieceQty, type Rect } from './geometry';
 import { faceBands } from './gap';
+import { ruledEach } from './calcRules';
 
 /**
  * ვოლერი - the steel beam that stiffens a panel standing on its own (the
@@ -257,11 +258,14 @@ export interface WalerTotals {
 }
 
 export function walerTotals(solo: SoloPanel[], placed: Array<{ each: number }> = []): WalerTotals {
+  // Grouped by what the program works out at a place; counted by the დათვლა
+  // rule for it, when one is set (2026-12-06).
   const by = new Map<number, number>();
   for (const s of solo) by.set(s.walers, (by.get(s.walers) ?? 0) + 1);
   // Placed by hand count the same way, place by place (the user, 2026-11-16).
   for (const p of placed) by.set(p.each, (by.get(p.each) ?? 0) + 1);
-  const walers = solo.reduce((n, s) => n + s.walers, 0) + placed.reduce((n, p) => n + p.each, 0);
+  const walers =
+    solo.reduce((n, s) => n + ruledEach('walers', s.walers), 0) + placed.reduce((n, p) => n + ruledEach('walers', p.each), 0);
   const rods = walers * WALER_RODS_EACH;
   return {
     panels: solo.length + placed.length,
@@ -269,7 +273,9 @@ export function walerTotals(solo: SoloPanel[], placed: Array<{ each: number }> =
     rods,
     locks: rods,
     nuts: rods,
-    groups: [...by].map(([each, places]) => ({ places, each })).sort((a, b) => b.each - a.each),
+    groups: [...by]
+      .map(([base, places]) => ({ places, each: ruledEach('walers', base), base }))
+      .sort((a, b) => b.base - a.base),
   };
 }
 
@@ -329,7 +335,7 @@ export function walerSizes(
     had.count += n;
     by.set(m.id, had);
   };
-  for (const s of solo) add(walerMaterialFor(list, s.across ? s.box.w : s.box.h), s.walers);
-  for (const p of placed) add(p.material, p.each);
+  for (const s of solo) add(walerMaterialFor(list, s.across ? s.box.w : s.box.h), ruledEach('walers', s.walers));
+  for (const p of placed) add(p.material, ruledEach('walers', p.each));
   return [...by.values()].sort((a, b) => a.material.w - b.material.w);
 }

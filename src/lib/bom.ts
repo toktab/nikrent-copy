@@ -2,6 +2,7 @@ import type { Category, DrawingDoc, Material, Piece } from '../types';
 import { boltQuantities, isCountedPart } from './quantities';
 import { pieceQty } from './geometry';
 import type { KindsOn } from './boltKinds';
+import { areaRule } from './calcRules';
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories';
 import { isLinear, lengthCm } from './geometry';
 import {
@@ -87,7 +88,16 @@ export function unitLengthM(m: Material): number {
  * form the concrete face (panels, fillers, corners). Linear members have a
  * profile, not a face, and accessories have neither.
  */
+/**
+ * The m² one piece counts for: the rule set in დათვლა when there is one
+ * (2026-12-06), else the general formula (`baseAreaM2`).
+ */
 export function unitAreaM2(m: Material): number {
+  return areaRule(m.id) ?? baseAreaM2(m);
+}
+
+/** The general formula: width × height, both legs for an inside corner. */
+export function baseAreaM2(m: Material): number {
   // Only what forms the concrete face counts (the user, 2026-12-05): every
   // panel, every ჩაკერება and every შიდა კუთხე - nothing else, not a გარე
   // კუთხე, a კონექტორი or a დგარი.
