@@ -3,7 +3,8 @@ import type { KindsOn } from './boltKinds';
 import { boltGroups, type BoltGroup } from './boltMarks';
 import { fullHeadTotals } from './bolts';
 import { cornerConnectorSpots, cornerConnectorTotals, kindSpots, smallNutTotals } from './cornerConnectors';
-import { isInnerCornerMaterial, unitAreaM2 } from './bom';
+import { baseAreaM2, isInnerCornerMaterial, unitAreaM2 } from './bom';
+import { eachKey, type EachLine } from './calcRules';
 import { pieceQty } from './geometry';
 import { placedWalers, soloPanels, walerTotals } from './walers';
 
@@ -22,10 +23,20 @@ export interface Factor {
   kind: 'rule' | 'count';
 }
 
+/**
+ * The general rule a line is counted by, which the დათვლა window lets you
+ * change for everything (2026-12-06): the m² of one piece, or how many parts
+ * one place holds.
+ */
+export type LineRule =
+  | { kind: 'area'; materialId: string; base: number; value: number; /** "0.75 × 3" */ baseText: string }
+  | { kind: 'each'; key: string; base: number; value: number };
+
 export interface ExplainLine {
   name: string;
   factors: Factor[];
   result: string;
+  rule?: LineRule;
 }
 
 const num = (v: number) => (Math.round(v * 1000) / 1000).toString();
@@ -47,6 +58,8 @@ export function explainArea(
     const m = byId.get(id)!;
     const h = m.h / 100;
     const each = unitAreaM2(m);
+    const base = baseAreaM2(m);
+    const changed = Math.abs(each - base) > 1e-9;
     const sum = Math.round(each * n * 100) / 100;
     total += each * n;
     const inner = isInnerCornerMaterial(m);
@@ -55,9 +68,11 @@ export function explainArea(
       name: m.name,
       factors: [
         {
-          text: `${width} × ${num(h)}`,
+          text: changed ? num(each) : `${width} × ${num(h)}`,
           kind: 'rule',
-          tip: inner
+          tip: changed
+            ? `ხელით შეცვლილი წესი: თითო ${m.name} ითვლება ${num(each)} მ². ორიგინალი ფორმულა - ${width} × ${num(h)} = ${num(base)} მ²`
+            : inner
             ? `ზოგადი ფორმულა თითო ${m.name}-ის დასათვლელად: ორივე ფეხი ეხება ბეტონს - ${m.w} + ${m.w} სმ = ${num((2 * m.w) / 100)} მ სიგანე × ${m.h} სმ = ${num(h)} მ სიმაღლე`
             : `ზოგადი ფორმულა თითო ${m.name}-ის დასათვლელად: სიგანე ${m.w} სმ = ${num(m.w / 100)} მ × სიმაღლე ${m.h} სმ = ${num(h)} მ`,
         },
@@ -68,6 +83,7 @@ export function explainArea(
         },
       ],
       result: `${num(sum)} მ²`,
+      rule: { kind: 'area', materialId: m.id, base, value: each, baseText: `${width} × ${num(h)}` },
     });
   }
   return { lines, total: Math.round(total * 100) / 100 };
@@ -129,9 +145,11 @@ export function explainAmounts(
   on: KindsOn,
 ): { lines: ExplainLine[] } {
   const lines: ExplainLine[] = [];
-  const push = (name: string, kind: string, groups: BoltGroup[], placeWord = 'ადგილი') => {
+  const push = (name: string, kind: string, line: EachLine, groups: BoltGroup[], placeWord = 'ადგილი') => {
     for (const g of groups) {
       if (!g.places) continue;
+      const base = g.base ?? g.each;
+      const changed = g.each !== base;
       lines.push({
         name,
         factors: [
@@ -140,25 +158,32 @@ export function explainAmounts(
             kind: 'count',
             tip: `ნახაზზე (ზემოდან ხედში) ${g.places} ${placeWord}ა, სადაც ${name} დგას`,
           },
-          { text: `× ${g.each}`, tip: eachTip(kind, g.each), kind: 'rule' },
+          {
+            text: `× ${g.each}`,
+            tip: changed
+              ? `ხელით შეცვლილი წესი: ერთ ადგილზე ${g.each} ცალი. ორიგინალი - ${base}: ${eachTip(kind, base)}`
+              : eachTip(kind, base),
+            kind: 'rule',
+          },
         ],
         result: `${g.places * g.each} ც.`,
+        rule: { kind: 'each', key: eachKey(line, base), base, value: g.each },
       });
     }
   };
   const groups = boltGroups(pieces, byId, on);
-  for (const k of Object.keys(KIND_NAME)) push(KIND_NAME[k], TIP_KIND[k], groups[k as keyof typeof groups] ?? []);
+  for (const k of Object.keys(KIND_NAME)) push(KIND_NAME[k], TIP_KIND[k], k as EachLine, groups[k as keyof typeof groups] ?? []);
 
   const solo = on.walers ? soloPanels(pieces, byId) : [];
   const walers = walerTotals(solo, placedWalers(pieces, byId));
-  push('ვოლერი', 'walers', walers.groups, 'ადგილი');
+  push('ვოლერი', 'walers', 'walers', walers.groups, 'ადგილი');
 
   const spots = cornerConnectorSpots(pieces, byId);
   const cc = cornerConnectorTotals(kindSpots(spots, on));
-  push('კონექტორი 25 სმ - გარე კუთხე', 'connectors', on.cornerConnectors ? cc.groups : []);
-  push('კონექტორი 25 სმ - შიდა კუთხე', 'connectors', on.innerConnectors ? cc.innerGroups : []);
-  push('კონექტორი 40 სმ ნახევარი თავით', 'half', cc.halfGroups);
-  push('კონექტორი 40 სმ მთლიანი თავით', 'full', fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).groups);
-  if (on.smallNuts) push('ბარაშკა პატარა', 'small', smallNutTotals(spots, pieces, byId).groups);
+  push('კონექტორი 25 სმ - გარე კუთხე', 'connectors', 'cc', on.cornerConnectors ? cc.groups : []);
+  push('კონექტორი 25 სმ - შიდა კუთხე', 'connectors', 'inner', on.innerConnectors ? cc.innerGroups : []);
+  push('კონექტორი 40 სმ ნახევარი თავით', 'half', 'half', cc.halfGroups);
+  push('კონექტორი 40 სმ მთლიანი თავით', 'full', 'full', fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).groups);
+  if (on.smallNuts) push('ბარაშკა პატარა', 'small', 'small', smallNutTotals(spots, pieces, byId).groups);
   return { lines };
 }

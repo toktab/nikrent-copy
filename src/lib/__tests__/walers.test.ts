@@ -25,8 +25,8 @@ describe('walers', () => {
     expect(t.locks).toBe(14);
     expect(t.nuts).toBe(14);
     expect(t.groups).toEqual([
-      { places: 1, each: 3 },
-      { places: 2, each: 2 },
+      { places: 1, each: 3, base: 3 },
+      { places: 2, each: 2, base: 2 },
     ]);
   });
 

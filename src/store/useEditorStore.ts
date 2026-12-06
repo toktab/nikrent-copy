@@ -144,6 +144,8 @@ import {
   type MeasureStyle,
 } from '../lib/measure';
 import { patchUnderlay, type Underlay } from '../lib/underlay';
+import { setCalcRules, type CalcRules } from '../lib/calcRules';
+import { readLocalRules, saveServerRules, writeLocalRules } from '../lib/calcRulesRepo';
 import { scaleMeasures, scaleSketch, sketchBounds } from '../lib/scaleSketch';
 import {
   DEFAULT_JSON_EXPORT,
@@ -454,6 +456,10 @@ export interface EditorState {
   pdfVisibility: PdfVisibility;
   /** where and how the PDF writes piece sizes (dimensions.ts PdfSizes) */
   pdfSizes: PdfSizes;
+  /** the დათვლა window's general rules, company-wide (calcRules.ts) */
+  calcRules: CalcRules;
+  /** where the last rules change was saved, or why it failed */
+  calcRulesSaved: 'server' | 'local' | 'error' | null;
   /** the paper the drawing is exported on */
   pdfSheet: SheetSize;
   /** the scale it is printed at; 0 = ავტომატური, fitted to the sheet */
@@ -807,6 +813,12 @@ export interface EditorState {
   setLengthVisibility: (kind: LengthKind, visibility: LengthVisibility) => void;
   setPdfVisibility: (patch: Partial<PdfVisibility>) => void;
   setPdfSizes: (patch: Partial<PdfSizes>) => void;
+  /** one rule set (a number) or back to the program's own (null) - see calcRules.ts */
+  setCalcRule: (rule: { kind: 'area' | 'each'; key: string; value: number | null }) => void;
+  /** every rule back to the program's own */
+  resetCalcRules: () => void;
+  /** rules read from the server or a backup, taken without saving them again */
+  adoptCalcRules: (rules: CalcRules) => void;
   /** the screen table, the master switch and the measured-line settings */
   resetScreenDisplay: () => void;
   resetPdfVisibility: () => void;
@@ -1146,9 +1158,23 @@ export function normalizeInspectorTab(value: unknown): InspectorTab {
   return value === 'recommend' || value === 'bom' || value === 'inventory' ? value : 'recommend';
 }
 
+/** The rules this browser last had, so the counts hold before the server answers. */
+const initialRules: CalcRules = readLocalRules();
+setCalcRules(initialRules);
+
 export const useEditorStore = create<EditorState>()(
   persist(
     (set, get) => {
+      /**
+       * Take a set of დათვლა rules: the counting functions read them from
+       * calcRules.ts, and a new materials array makes every list, total and
+       * sheet that is worked out from the catalog work itself out again.
+       */
+      const takeRules = (rules: CalcRules) => {
+        setCalcRules(rules);
+        writeLocalRules(rules);
+        set((s) => ({ calcRules: rules, materials: [...s.materials] }));
+      };
       /** Mirror the working pieces and sketch back into the active document. */
       const syncDoc = (s: EditorState, patch: Partial<EditorState>): Partial<EditorState> => {
         if (!patch.pieces && !patch.sketch && !patch.measures) return patch;
@@ -1244,6 +1270,8 @@ export const useEditorStore = create<EditorState>()(
         lengthVisibility: { ...DEFAULT_LENGTH_VISIBILITY },
         pdfVisibility: { ...DEFAULT_PDF_VISIBILITY },
         pdfSizes: { ...DEFAULT_PDF_SIZES },
+        calcRules: initialRules,
+        calcRulesSaved: null,
         pdfSheet: 'A4',
         pdfScale: 0,
         jsonExport: { ...DEFAULT_JSON_EXPORT },
@@ -2637,6 +2665,27 @@ export const useEditorStore = create<EditorState>()(
         setPdfVisibility: (patch) =>
           set((s) => ({ pdfVisibility: normalizePdfVisibility({ ...s.pdfVisibility, ...patch }) })),
         setPdfSizes: (patch) => set((s) => ({ pdfSizes: normalizePdfSizes({ ...s.pdfSizes, ...patch }) })),
+        setCalcRule: ({ kind, key, value }) => {
+          const now = get().calcRules;
+          const table = { ...(kind === 'area' ? now.area : now.each) };
+          if (value === null || !Number.isFinite(value) || value < 0) delete table[key];
+          else table[key] = value;
+          const next: CalcRules = kind === 'area' ? { ...now, area: table } : { ...now, each: table };
+          takeRules(next);
+          void saveServerRules(next).then(
+            (where) => set({ calcRulesSaved: where }),
+            () => set({ calcRulesSaved: 'error' }),
+          );
+        },
+        resetCalcRules: () => {
+          const next: CalcRules = { area: {}, each: {} };
+          takeRules(next);
+          void saveServerRules(next).then(
+            (where) => set({ calcRulesSaved: where }),
+            () => set({ calcRulesSaved: 'error' }),
+          );
+        },
+        adoptCalcRules: (rules) => takeRules(rules),
         resetScreenDisplay: () =>
           set({
             showLengths: true,
