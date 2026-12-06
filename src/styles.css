@@ -7458,3 +7458,10 @@ kbd {
 }
 .calc-rule-edit.formula input { width: 170px; text-align: left; font-variant-numeric: tabular-nums; }
 .calc-rule-live { font-size: 13px; font-weight: 600; color: var(--muted); min-width: 70px; }
+/* An area line switched off: greyed, its result struck, out of the total. */
+.calc-area-check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+.calc-area-check input { width: 17px; height: 17px; accent-color: #71c575; cursor: pointer; }
+.calc-line.off .calc-area-check span,
+.calc-line.off .calc-rule-tag,
+.calc-line.off .calc-formula { opacity: 0.4; filter: grayscale(1); }
+.calc-line.off .calc-result { text-decoration: line-through; }

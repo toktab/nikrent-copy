@@ -42,7 +42,7 @@ describe('დათვლა - editable general rules (2026-12-06)', () => {
   });
 
   it('junk from storage or a file is dropped', () => {
-    expect(normalizeCalcRules({ area: { a: -1, b: 2, c: 'x' }, each: null })).toEqual({ area: { b: 2 }, areaText: {}, each: {} });
+    expect(normalizeCalcRules({ area: { a: -1, b: 2, c: 'x' }, each: null })).toEqual({ area: { b: 2 }, areaText: {}, each: {}, areaOff: {} });
   });
 });
 
@@ -62,5 +62,19 @@ describe('a typed area formula (2026-12-06)', () => {
     const { lines } = explainArea([{ id: 'p', materialId: 'panel-75x300', x: 0, y: 0, rot: 0 }], byId);
     expect(lines[0].factors[0].text).toBe('0.8 × 3');
     expect(lines[0].rule).toMatchObject({ kind: 'area', text: '0.8 × 3', baseText: '0.75 × 3', value: 2.4 });
+  });
+});
+
+describe('a part switched off in the area count (2026-12-06)', () => {
+  it('stays on the list, grey, and adds nothing to the total or the area anywhere', () => {
+    setCalcRules({ area: {}, each: {}, areaOff: { 'panel-75x300': true } });
+    const pieces: Piece[] = [
+      { id: 'a', materialId: 'panel-75x300', x: 0, y: 0, rot: 0 },
+      { id: 'b', materialId: 'panel-90x300', x: 100, y: 0, rot: 0 },
+    ];
+    const { lines, total } = explainArea(pieces, byId);
+    expect(lines.find((l) => l.name.includes('75'))?.off).toBe(true);
+    expect(total).toBeCloseTo(2.7);
+    expect(unitAreaM2(panel75)).toBe(0);
   });
 });

@@ -815,6 +815,8 @@ export interface EditorState {
   setPdfSizes: (patch: Partial<PdfSizes>) => void;
   /** one rule set (a number) or back to the program's own (null) - see calcRules.ts */
   setCalcRule: (rule: { kind: 'area' | 'each'; key: string; value: number | null; text?: string }) => void;
+  /** a part in or out of the area count */
+  setAreaOff: (materialId: string, off: boolean) => void;
   /** every rule back to the program's own */
   resetCalcRules: () => void;
   /** rules read from the server or a backup, taken without saving them again */
@@ -2682,6 +2684,18 @@ export const useEditorStore = create<EditorState>()(
           }
           const next: CalcRules =
             kind === 'area' ? { ...now, area: table, areaText: texts } : { ...now, each: table };
+          takeRules(next);
+          void saveServerRules(next).then(
+            (where) => set({ calcRulesSaved: where }),
+            () => set({ calcRulesSaved: 'error' }),
+          );
+        },
+        setAreaOff: (materialId, off) => {
+          const now = get().calcRules;
+          const areaOff = { ...(now.areaOff ?? {}) };
+          if (off) areaOff[materialId] = true;
+          else delete areaOff[materialId];
+          const next: CalcRules = { ...now, areaOff };
           takeRules(next);
           void saveServerRules(next).then(
             (where) => set({ calcRulesSaved: where }),
