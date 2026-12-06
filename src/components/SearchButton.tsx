@@ -10,8 +10,8 @@ import { Icon } from './Icon';
  * things went. It was a row of chips at the foot of the ჭანჭიკები menu and
  * made that menu long and cluttered, so it is a menu of its own.
  *
- * Every part on the drawing, by kind. A click lights that kind up and frames
- * it; it stays lit whatever else is clicked or drawn, and only the same
+ * Every part on the drawing, by kind. A click lights that kind up (the view
+ * stays where it is); it stays lit whatever else is clicked or drawn, and only the same
  * button here turns it off - several can be lit at once.
  */
 export function SearchButton() {
@@ -56,7 +56,7 @@ export function SearchButton() {
       <MenuItem
         key={k.id}
         on={on}
-        title={on ? 'ჩართულია - დააჭირე გამოსართავად' : `${k.name} - ${k.marks} ნიშანი: გამოჩნდება ნახაზზე და დარჩება მონიშნული`}
+        title={on ? 'ჩართულია - დააჭირე გამოსართავად' : `${k.name} - ${k.marks} ნიშანი: ნახაზზე გაფერადდება და ასე დარჩება`}
         trail={
           <span className="search-trail">
             <span className="search-count">{k.marks}</span>

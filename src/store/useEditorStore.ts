@@ -1459,24 +1459,10 @@ export const useEditorStore = create<EditorState>()(
             set({ foundMaterialIds: s.foundMaterialIds.filter((id) => id !== materialId) });
             return;
           }
+          // Lit only: the view stays where it is (the user, 2026-12-06 - the
+          // jump to the found parts was unwanted), and nothing is selected, so
+          // the next click elsewhere does not put it out.
           set({ foundMaterialIds: [...s.foundMaterialIds, materialId] });
-          // Framed on screen, but not selected: a selection goes with the next
-          // click, and this has to stay lit.
-          const found = s.pieces.filter((p) => p.materialId === materialId);
-          const byId = new Map(s.materials.map((m) => [m.id, m]));
-          const b = projectedContentBounds(found, byId, s.surfaceView);
-          if (!b) return;
-          const pad = 90;
-          const zoom = Math.min(
-            2,
-            MAX_ZOOM,
-            Math.max(MIN_ZOOM, Math.min((s.stageW - 2 * pad) / Math.max(b.w, 1), (s.stageH - 2 * pad) / Math.max(b.h, 1))),
-          );
-          set({
-            zoom,
-            panX: pad - b.x * zoom + (s.stageW - 2 * pad - b.w * zoom) / 2,
-            panY: pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2,
-          });
         },
         clearFound: () => set({ foundMaterialIds: [] }),
 
