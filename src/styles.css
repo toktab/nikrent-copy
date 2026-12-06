@@ -7465,3 +7465,36 @@ kbd {
 .calc-line.off .calc-rule-tag,
 .calc-line.off .calc-formula { opacity: 0.4; filter: grayscale(1); }
 .calc-line.off .calc-result { text-decoration: line-through; }
+
+/* ძებნა (2026-12-06): its own menu, with a filter field; lit kinds stay lit. */
+.search-btn.lit { border-color: #ff3b81; color: #ff7aa8; }
+.search-badge {
+  margin-left: 2px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ff3b81;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.search-menu { min-width: 300px; max-width: 380px; }
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 6px 6px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--well);
+  color: var(--muted);
+}
+.search-field input { flex: 1; border: none; background: none; color: var(--text); padding: 8px 0; outline: none; font-size: 13px; }
+.search-list { max-height: 60vh; overflow-y: auto; }
+.search-menu .menu-item.on { background: rgba(255, 59, 129, 0.14); color: #ff9cbf; }
+.search-trail { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.search-count { font-size: 11px; font-weight: 700; }
+.search-menu .menu-item.on .search-trail { color: #ff7aa8; }

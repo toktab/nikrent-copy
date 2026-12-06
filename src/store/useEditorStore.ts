@@ -651,8 +651,14 @@ export interface EditorState {
    * user, 2026-12-05: "show really highlighted where auto put them").
    */
   findPieces: (ids: string[]) => void;
-  /** pieces flashing after a find, cleared after a few seconds */
-  foundIds: string[];
+  /**
+   * The ძებნა menu (the user, 2026-12-06): parts lit up on the drawing, by
+   * material. A click turns one on - framed and highlighted - and it stays lit
+   * whatever else is clicked, until the same button in ძებნა turns it off.
+   */
+  foundMaterialIds: string[];
+  toggleFound: (materialId: string) => void;
+  clearFound: () => void;
   resetView: () => void;
 
   // ── actions: selection ──
@@ -1245,7 +1251,7 @@ export const useEditorStore = create<EditorState>()(
         measureReopened: null,
         selectedMeasureId: null,
         selectedMark: null,
-        foundIds: [],
+        foundMaterialIds: [],
         penPerimeter: 'free',
         penPoints: [],
         penRedo: [],
@@ -1427,7 +1433,7 @@ export const useEditorStore = create<EditorState>()(
           set((s) => {
             const want = new Set(ids);
             const found = s.pieces.filter((p) => want.has(p.id));
-            if (!found.length) return { foundIds: [] };
+            if (!found.length) return {};
             const byId = new Map(s.materials.map((m) => [m.id, m]));
             const b = projectedContentBounds(found, byId, s.surfaceView);
             const view: Partial<EditorState> = {};
@@ -1443,10 +1449,36 @@ export const useEditorStore = create<EditorState>()(
               view.panX = pad - b.x * zoom + (s.stageW - 2 * pad - b.w * zoom) / 2;
               view.panY = pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2;
             }
-            return { ...view, selectedIds: found.map((p) => p.id), selectedSketchIds: [], foundIds: found.map((p) => p.id) };
+            return { ...view, selectedIds: found.map((p) => p.id), selectedSketchIds: [] };
           });
-          setTimeout(() => set({ foundIds: [] }), 6000);
         },
+
+        toggleFound: (materialId) => {
+          const s = get();
+          if (s.foundMaterialIds.includes(materialId)) {
+            set({ foundMaterialIds: s.foundMaterialIds.filter((id) => id !== materialId) });
+            return;
+          }
+          set({ foundMaterialIds: [...s.foundMaterialIds, materialId] });
+          // Framed on screen, but not selected: a selection goes with the next
+          // click, and this has to stay lit.
+          const found = s.pieces.filter((p) => p.materialId === materialId);
+          const byId = new Map(s.materials.map((m) => [m.id, m]));
+          const b = projectedContentBounds(found, byId, s.surfaceView);
+          if (!b) return;
+          const pad = 90;
+          const zoom = Math.min(
+            2,
+            MAX_ZOOM,
+            Math.max(MIN_ZOOM, Math.min((s.stageW - 2 * pad) / Math.max(b.w, 1), (s.stageH - 2 * pad) / Math.max(b.h, 1))),
+          );
+          set({
+            zoom,
+            panX: pad - b.x * zoom + (s.stageW - 2 * pad - b.w * zoom) / 2,
+            panY: pad - b.y * zoom + (s.stageH - 2 * pad - b.h * zoom) / 2,
+          });
+        },
+        clearFound: () => set({ foundMaterialIds: [] }),
 
         resetView: () => set({ ...DEFAULT_VIEW }),
 
