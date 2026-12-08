@@ -7498,3 +7498,192 @@ kbd {
 .search-trail { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .search-count { font-size: 11px; font-weight: 700; }
 .search-menu .menu-item.on .search-trail { color: #ff7aa8; }
+
+/* ── ლოგები page (/logs) ───────────────────────────────────────────────── */
+.logs-page {
+  height: 100vh;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  padding: 20px 28px 60px;
+}
+.logs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.logs-head h1,
+.logs-page > h1 {
+  margin: 0;
+  font-size: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logs-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.logs-tools select,
+.logs-tools input,
+.logs-ipname input {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+  font: inherit;
+}
+.logs-tools input {
+  min-width: 240px;
+}
+.logs-empty,
+.logs-hint {
+  color: var(--muted);
+}
+.logs-ips {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+.logs-ips table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.logs-ips th,
+.logs-ips td {
+  text-align: left;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.logs-ips th {
+  color: var(--muted);
+  font-weight: 500;
+  border-top: none;
+}
+.logs-ipname {
+  display: flex;
+  gap: 6px;
+}
+.logs-ipname input {
+  min-width: 200px;
+}
+.logs-me {
+  color: var(--ok);
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.logs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.logs-day {
+  margin: 18px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.logs-group {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(120px, 180px) 1fr auto auto minmax(120px, 220px);
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  margin-top: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+.logs-group:hover {
+  border-color: var(--line-strong);
+}
+.logs-group.open {
+  border-color: var(--accent);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.logs-who {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.logs-when,
+.logs-count {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.logs-ip {
+  color: var(--text-tertiary);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.logs-ip.small {
+  font-size: 12px;
+}
+.logs-entries {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px 10px 38px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-top: none;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+}
+.logs-entries > li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  column-gap: 10px;
+}
+.logs-entries > li:first-child {
+  border-top: none;
+}
+.logs-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.logs-label {
+  font-weight: 500;
+}
+.logs-times {
+  color: var(--muted);
+  font-weight: 400;
+}
+.logs-lines {
+  grid-column: 2;
+  margin: 2px 0 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.logs-lines.settings {
+  color: var(--text-tertiary);
+}
+.logs-entries .logs-ip.small {
+  grid-column: 2;
+  text-align: left;
+}
+.logs-more {
+  margin: 16px auto 0;
+  display: block;
+}

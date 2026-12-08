@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import DetectionPage from './pages/DetectionPage';
@@ -7,7 +7,11 @@ import { AuthGate } from './components/AuthGate';
 import { DataGate } from './components/DataGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalErrorHandlers } from './lib/errorLog';
+import { installActivityLog } from './lib/activityLog';
+import { useEditorStore } from './store/useEditorStore';
 import './styles.css';
+
+const LogsPage = lazy(() => import('./pages/LogsPage'));
 
 installGlobalErrorHandlers();
 
@@ -22,6 +26,10 @@ if (!container) throw new Error('#root not found');
 const path = window.location.pathname;
 const isDetectionPage = path === '/detection';
 const isTracePage = path === '/trace';
+const isLogsPage = path === '/logs';
+
+// Every user-facing edit in the editor goes in the activity log (ლოგები).
+if (!isDetectionPage && !isTracePage && !isLogsPage) installActivityLog(useEditorStore);
 
 createRoot(container).render(
   <StrictMode>
@@ -30,6 +38,13 @@ createRoot(container).render(
         <DetectionPage />
       ) : isTracePage ? (
         <TracePage />
+      ) : isLogsPage ? (
+        // Signed in, but without the editor's data: the log is all it needs.
+        <AuthGate>
+          <Suspense fallback={null}>
+            <LogsPage />
+          </Suspense>
+        </AuthGate>
       ) : (
         <AuthGate>
           <DataGate>

@@ -1,6 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { create } from 'zustand';
-import { isConfigured, setRemembered, supabase } from '../lib/supabase';
+import { initialUrlHash, isConfigured, setRemembered, supabase } from '../lib/supabase';
 import { t } from '../i18n';
 
 /**
@@ -50,7 +50,7 @@ interface AuthState {
   loadProfile: () => Promise<void>;
   signIn: (email: string, password: string, remember: boolean) => Promise<void>;
   sendRecovery: (email: string) => Promise<void>;
-  completeRecovery: (password: string) => Promise<void>;
+  completeRecovery: (password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   clearError: () => void;
   /** Apply a local change to the signed-in user's own profile. */
@@ -71,7 +71,41 @@ function translateAuthError(message: string): string {
   if (m.includes('failed to fetch') || m.includes('network')) {
     return t('error.network');
   }
+  if (m.includes('should be different from the old')) return t('error.samePassword');
+  if (m.includes('password should') || m.includes('weak password') || m.includes('weak_password')) {
+    return t('error.weakPassword');
+  }
+  if (m.includes('session missing') || m.includes('session_not_found') || m.includes('jwt')) {
+    return t('error.sessionMissing');
+  }
   return message;
+}
+
+/**
+ * The page a recovery email links to. A page of its own rather than the site
+ * root, so the screen it shows does not depend on catching supabase-js's
+ * PASSWORD_RECOVERY event: that event fires while the client is being built,
+ * before React has subscribed, and a missed one used to drop the user straight
+ * into the editor with the old password still in place.
+ */
+export const RESET_PASSWORD_PATH = '/reset-password';
+
+/**
+ * Whether this page load came from a recovery link. Read from the URL as it
+ * was before supabase-js consumed the fragment (`initialUrlHash`), which is the
+ * one signal that cannot be missed by subscribing too late.
+ */
+/**
+ * Set when the recovery link itself was refused - expired, already used, or
+ * opened in a mail scanner first. Supabase reports it in the fragment rather
+ * than as an error anyone can catch.
+ */
+export function recoveryLinkError(): boolean {
+  return /(^|[#&?])error(_code)?=/.test(initialUrlHash);
+}
+
+function arrivedFromRecoveryLink(): boolean {
+  return /(^|[#&?])type=recovery(&|$)/.test(initialUrlHash);
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -82,7 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   profileError: null,
   signingIn: false,
   error: null,
-  recovering: false,
+  recovering: isConfigured && arrivedFromRecoveryLink(),
   recoverySent: false,
 
   /**
@@ -183,7 +217,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
     // On success `onAuthStateChange` moves the status; only failure is handled.
     if (error) set({ error: translateAuthError(error.message), signingIn: false });
-    else set({ signingIn: false });
+    else {
+      set({ signingIn: false });
+      // Sign-ins are what the IP names on the ლოგები page are mostly read for.
+      void import('../lib/activityLog')
+        .then((m) => m.logActivity({ action: 'sign_in', label: 'შესვლა', docId: null, docName: null }))
+        .catch(() => {});
+    }
   },
 
   /**
@@ -199,8 +239,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   sendRecovery: async (email) => {
     if (!supabase) return;
     set({ signingIn: true, error: null });
+    // The address the email's link returns to is whatever site the request was
+    // made from - the live site, a preview deploy or a local server alike. It
+    // must also be on the Supabase project's Redirect URLs list, or Supabase
+    // silently swaps in its Site URL instead (which is how the links once all
+    // pointed at localhost:3000).
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: window.location.origin,
+      redirectTo: `${window.location.origin}${RESET_PASSWORD_PATH}`,
     });
     if (error && /rate|limit|too many/i.test(error.message)) {
       set({
@@ -213,18 +258,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   completeRecovery: async (password) => {
-    if (!supabase) return;
+    if (!supabase) return false;
     set({ signingIn: true, error: null });
     const { error } = await supabase.auth.updateUser({ password });
     if (error) {
       set({ error: translateAuthError(error.message), signingIn: false });
-      return;
+      return false;
     }
     set({ recovering: false, signingIn: false, error: null });
+    return true;
   },
 
   signOut: async () => {
     if (!supabase) return;
+    // The last few actions are still waiting to be sent, and once the session
+    // is gone they could not be - so they go now, with the sign-out after them.
+    try {
+      const m = await import('../lib/activityLog');
+      m.logActivity({ action: 'sign_out', label: 'გამოსვლა', docId: null, docName: null });
+      await m.flushActivity();
+    } catch {
+      /* logging never blocks signing out */
+    }
     await supabase.auth.signOut();
     // The browser's backup copy of the company's data goes with the session:
     // nothing of the company's should stay behind on a shared computer.
