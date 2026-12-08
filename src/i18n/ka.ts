@@ -46,8 +46,16 @@ export const ka = {
   'recovery.cancel': 'გაუქმება და გამოსვლა',
   'recovery.minLength': 'მინიმუმ {n} სიმბოლო.',
   'recovery.mismatch': 'პაროლები არ ემთხვევა.',
+  'recovery.badLinkTitle': 'ბმული აღარ მუშაობს',
+  'recovery.badLinkBody':
+    'პაროლის აღდგენის ბმული ვადაგასულია ან უკვე გამოყენებულია. ბმული ერთჯერადია - მოითხოვე ახალი.',
+  'recovery.requestNew': 'ახალი ბმულის მოთხოვნა',
+  'recovery.done': 'პაროლი შეიცვალა. იხსნება პროგრამა…',
 
   // ── errors surfaced to the user ──
+  'error.samePassword': 'ახალი პაროლი ძველს არ უნდა ემთხვეოდეს.',
+  'error.weakPassword': 'პაროლი ძალიან სუსტია - გამოიყენე მეტი სიმბოლო.',
+  'error.sessionMissing': 'სესია ვადაგასულია - მოითხოვე ახალი ბმული.',
   'error.badCredentials': 'არასწორი ელფოსტა ან პაროლი.',
   'error.emailNotConfirmed': 'ელფოსტა არ არის დადასტურებული.',
   'error.rateLimited': 'ძალიან ბევრი მცდელობა. სცადე ცოტა ხანში.',

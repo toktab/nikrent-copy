@@ -1,8 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
-import { useAuthStore } from '../store/useAuthStore';
+import { RESET_PASSWORD_PATH, recoveryLinkError, useAuthStore } from '../store/useAuthStore';
 import { t } from '../i18n';
 import { LoginScreen } from './LoginScreen';
-import { RecoveryScreen } from './RecoveryScreen';
+import { BadRecoveryLinkScreen, RecoveryScreen } from './RecoveryScreen';
 
 /**
  * Decides whether the editor is reachable.
@@ -38,6 +38,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <p className="login-sub">{t('auth.loading')}</p>
       </div>
     );
+  }
+
+  // The page a recovery email links to. It never shows the editor: either the
+  // link worked and a new password is set here, or it did not and that is said.
+  if (window.location.pathname === RESET_PASSWORD_PATH) {
+    if (status === 'signed-out' || recoveryLinkError()) return <BadRecoveryLinkScreen />;
+    return <RecoveryScreen standalone />;
   }
 
   if (status === 'signed-out') return <LoginScreen />;

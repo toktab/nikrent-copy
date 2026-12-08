@@ -41,6 +41,19 @@ re-running one is safe.
 - Secure password change: **on**
 - Minimum password length: **12**
 
+**Authentication → URL Configuration**
+
+- Site URL: `https://nikrent-copy.vercel.app` - the fallback for every email
+  link. Left at `http://localhost:3000`, every "forgot password" email sent
+  people to a page that does not exist.
+- Redirect URLs: `https://nikrent-copy.vercel.app/**` and
+  `http://localhost:*/**`. The app asks for its own address +
+  `/reset-password`; an address not on this list is silently replaced by the
+  Site URL.
+
+Migration `0018_activity_log.sql` adds the ⋯ menu's ლოგები page (who did what,
+from which IP, with names for the IPs). Run it in the SQL Editor like the rest.
+
 Check it took effect:
 
 ```bash

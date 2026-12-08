@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DrawingDoc, LayoutFile } from '../types';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
+import { logActivity } from '../lib/activityLog';
 import { buildBom } from '../lib/bom';
 import { boltTotals } from '../lib/boltMarks';
 import { normalizeKindsOn } from '../lib/boltKinds';
@@ -145,6 +146,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
       if (result.sheet?.rescaled) {
         setToast(`ნახაზი არ ეტეოდა 1:${pdfScale}-ში - დაიბეჭდა 1:${result.sheet.scale} მასშტაბით.`);
       }
+      logExport('export_pdf', 'PDF ექსპორტი', result.sheet?.scale);
       closeDialog();
     } catch (e) {
       setToast(`PDF ვერ შეიქმნა: ${(e as Error).message}`);
@@ -174,6 +176,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
         setToast('ფაილში არაფერი დარჩა - ჩართე ერთი ნაწილი მაინც.');
         return;
       }
+      logExport('export_docx', 'Word ექსპორტი');
       closeDialog();
     } catch (e) {
       setToast(`Word ფაილი ვერ შეიქმნა: ${(e as Error).message}`);
@@ -182,12 +185,44 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
     }
   };
 
+  /**
+   * Every print goes in the log with the settings it was made with - which
+   * sheet, which scale, which parts were switched on (the user, 2026-12-08).
+   */
+  const logExport = (action: string, label: string, printedScale?: number) => {
+    const lines = [
+      `ფურცელი ${sheet}, მასშტაბი ${pdfScale ? `1:${pdfScale}` : 'ავტომატური'}${
+        printedScale && printedScale !== pdfScale ? ` (დაიბეჭდა 1:${printedScale})` : ''
+      }`,
+      `${counts.pieces} ელემენტი, ${counts.lines} ხაზი, ${counts.measures} გაზომვა`,
+    ];
+    if (bomOn) lines.push('მასალების უწყისით');
+    if (pricesOn) lines.push('ფასით');
+    logActivity({
+      action,
+      label,
+      lines,
+      settings: {
+        sheet,
+        scale: pdfScale || 'auto',
+        visibility: vis,
+        sizes: useEditorStore.getState().pdfSizes,
+      },
+    });
+  };
+
   // The "Name = value" table of what the PDF prints, open above the switches (the user, 2026-12-05).
   const [valuesOpen, setValuesOpen] = useState(false);
 
   const onJson = () => {
     if (!doc) return;
     exportLayoutFile(doc, materials, json);
+    logActivity({
+      action: 'export_json',
+      label: 'JSON ექსპორტი',
+      lines: [`${counts.pieces} ელემენტი, ${counts.lines} ხაზი, ${counts.measures} გაზომვა`],
+      settings: { options: json },
+    });
     closeDialog();
   };
 

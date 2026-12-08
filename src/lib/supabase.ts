@@ -13,6 +13,15 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL?.trim();
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 
+/**
+ * The URL fragment as the page loaded, taken before the client below is built:
+ * supabase-js reads a recovery link's tokens out of the fragment and then wipes
+ * it, so this is the only moment the link's `type=recovery` (or its
+ * `error_code=otp_expired`) can still be seen.
+ */
+export const initialUrlHash: string =
+  typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '';
+
 /** True when both connection values are present and look plausible. */
 export const isConfigured = Boolean(url && anonKey && url.startsWith('http'));
 

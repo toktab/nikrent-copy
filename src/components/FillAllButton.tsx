@@ -1,4 +1,5 @@
 import { useEditorStore } from '../store/useEditorStore';
+import { withActivityLabel } from '../lib/activityLog';
 import { normalizeFillDefaults } from '../lib/fillDefaults';
 import { freeStock, stockEntered } from '../lib/fillOptions';
 import { stockView } from '../lib/inventory';
@@ -49,7 +50,7 @@ export function runFillAll(): void {
     );
     return;
   }
-  const done = s.applyLayout(best.add, best.remove);
+  const done = withActivityLabel('ყველას შევსება', () => s.applyLayout(best.add, best.remove));
   const report = [`შეივსა ${paths.length} ხაზი - ${done.added} ელემენტი, ${spec.height} სმ`];
   if (done.removed) report.push(`შეიცვალა ${done.removed}`);
   if (best.overhang) report.push(`გადაცილება ${best.overhang} სმ`);

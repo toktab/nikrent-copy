@@ -12,7 +12,8 @@ import { pickFile, readFileAsText } from '../lib/files';
 import { isConfigured } from '../lib/supabase';
 import { materialIdsOnServer } from '../lib/repo';
 import { combo, overrideLabel } from '../lib/platform';
-import { ADMIN_ONLY_TITLE, useCanManageCatalog } from '../store/useAuthStore';
+import { ADMIN_ONLY_TITLE, selectIsAdmin, useAuthStore, useCanManageCatalog } from '../store/useAuthStore';
+import { logActivity } from '../lib/activityLog';
 import { VIEW_HINT, VIEW_LABEL, VIEW_ORDER } from '../lib/projection';
 import { BrandMark } from './BrandMark';
 import { ProjectsMenuList } from './ProjectsMenu';
@@ -120,6 +121,7 @@ export function Header() {
   const openDialog = useEditorStore((s) => s.openDialog);
   const setToast = useEditorStore((s) => s.setToast);
   const canManage = useCanManageCatalog();
+  const isAdmin = useAuthStore(selectIsAdmin);
 
   // Real quantities of every ჭანჭიკი, not marks - quantities.ts.
 
@@ -483,6 +485,13 @@ export function Header() {
                             drawingName: activeDoc?.name ?? '',
                           }),
                         )
+                        .then(() =>
+                          logActivity({
+                            action: 'export_excel',
+                            label: 'Excel ექსპორტი - არქიტექტორის ფორმატი',
+                            lines: [`${pieces.length} ელემენტი, ${sketch.length} ხაზი`],
+                          }),
+                        )
                         .catch((e) => setToast(`Excel ვერ შეიქმნა: ${(e as Error).message}`));
                     }}
                   >
@@ -567,6 +576,24 @@ export function Header() {
                   >
                     სარეზერვო ასლი (ექსპორტი / იმპორტი)…
                   </MenuItem>
+                  {/* Every action by every person, in its own tab (the user,
+                      2026-12-08). Admin only: the log holds everyone's
+                      addresses. Without `noopener` on purpose - a session kept
+                      only for this browser window (no "remember me") lives in
+                      sessionStorage, which a tab opened this way inherits. */}
+                  {isConfigured && (
+                    <MenuItem
+                      icon="sheet"
+                      disabled={!isAdmin}
+                      title={isAdmin ? 'ყველა მომხმარებლის ყველა მოქმედება, დროით და IP-ით' : ADMIN_ONLY_TITLE}
+                      onClick={() => {
+                        window.open('/logs', '_blank');
+                        close();
+                      }}
+                    >
+                      ლოგები
+                    </MenuItem>
+                  )}
                 </>
               )}
             </Menu>
@@ -848,24 +875,11 @@ export function Header() {
             in simple mode too: drawing and filling are the whole job there. */}
         <FillAllButton />
 
-        {/* The wizards and templates are shortcuts to a whole wall or column;
-            simple mode draws the line and fills it instead. */}
+        {/* Templates are a shortcut to a saved column or wall; simple mode draws
+            the line and fills it instead. The კოლონა and კედელი wizard buttons
+            were taken off this row at the user's request (2026-12-08). */}
         {!simple && (
           <>
-            <button
-              className="btn raised"
-              onClick={() => openDialog({ kind: 'column-wizard' })}
-              title="კოლონის ავტომატური აწყობა"
-            >
-              <Icon name="column" /> <span className="btn-label">კოლონა</span>
-            </button>
-            <button
-              className="btn raised"
-              onClick={() => openDialog({ kind: 'wall-wizard' })}
-              title="კედლის ავტომატური აწყობა"
-            >
-              <Icon name="wall" /> <span className="btn-label">კედელი</span>
-            </button>
             <button
               className="btn"
               onClick={() => openDialog({ kind: 'templates' })}

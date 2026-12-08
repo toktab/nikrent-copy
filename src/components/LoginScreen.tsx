@@ -18,7 +18,10 @@ export function LoginScreen() {
   const recoverySent = useAuthStore((s) => s.recoverySent);
   const clearError = useAuthStore((s) => s.clearError);
 
-  const [mode, setMode] = useState<'sign-in' | 'forgot'>('sign-in');
+  const [mode, setMode] = useState<'sign-in' | 'forgot'>(() =>
+    // `/?forgot` comes from the expired-link screen: straight to the request form.
+    new URLSearchParams(window.location.search).has('forgot') ? 'forgot' : 'sign-in',
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(isRemembered);
