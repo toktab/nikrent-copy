@@ -2,7 +2,7 @@ import type { DrawingDoc, DrawingStatus, Material, Warehouse } from '../types';
 import { sanitizeMaterial } from './catalogFile';
 import { downloadBlob } from './files';
 import { applyPlan, fetchAll } from './repo';
-import { isConfigured } from './supabase';
+import { isConfigured, supabase } from './supabase';
 import { diffSnapshots, type DataSnapshot } from './syncDiff';
 import {
   cachedTemplates,
@@ -36,8 +36,72 @@ export const BACKUP_VERSION = 1;
 /** Where the data in a file came from - said in the window, and kept in the file. */
 export type BackupSource = 'server' | 'screen' | 'cache' | 'local';
 
+/**
+ * The parts a backup can be taken or put back by - a checkbox each (the user,
+ * 2026-12-08: "backup only objects, backup projects ..."). Stock is its own
+ * part though it travels inside the materials: the counts change every day,
+ * the catalog almost never, and restoring one must not roll back the other.
+ */
+export type BackupPart =
+  | 'documents'
+  | 'catalog'
+  | 'stock'
+  | 'templates'
+  | 'algorithms'
+  | 'calcRules'
+  | 'ipNames'
+  | 'logs';
+
+export const BACKUP_PARTS: readonly BackupPart[] = [
+  'documents',
+  'catalog',
+  'stock',
+  'templates',
+  'algorithms',
+  'calcRules',
+  'ipNames',
+  'logs',
+];
+
+/**
+ * Parts that can be saved but not put back. The log's author, time and IP are
+ * stamped by the database as each line arrives, so a restored line would claim
+ * to be the restorer's, made now - worse than no line. The file keeps the
+ * record; the live log keeps growing on its own.
+ */
+export const EXPORT_ONLY: readonly BackupPart[] = ['logs'];
+
+export const PART_LABEL: Record<BackupPart, string> = {
+  documents: 'ნახაზები (პროექტები) - ხაზებით, გაზომვებით, სტატუსით, კლიენტით და ფასებით',
+  catalog: 'კატალოგი - ობიექტები / მასალები, ზომებით და წონებით',
+  stock: 'მარაგი და საწყობები',
+  templates: 'შაბლონები ფასებით',
+  algorithms: 'ამოცნობის ალგორითმები',
+  calcRules: 'დათვლის წესები',
+  ipNames: 'IP მისამართების სახელები',
+  logs: 'ლოგები - ყველა მოქმედების ისტორია',
+};
+
+/**
+ * What a file holds. Files from before the parts existed hold everything that
+ * existed then - every part but the IP names and the log, unless they are there.
+ */
+export function partsOf(file: Pick<BackupFile, 'parts' | 'ipNames' | 'activityLog'>): BackupPart[] {
+  if (file.parts?.length) return BACKUP_PARTS.filter((p) => file.parts!.includes(p));
+  return BACKUP_PARTS.filter(
+    (p) => (p !== 'ipNames' || Array.isArray(file.ipNames)) && (p !== 'logs' || Array.isArray(file.activityLog)),
+  );
+}
+
+/** The parts of a file that can be put back. */
+export function restorableParts(file: Pick<BackupFile, 'parts' | 'ipNames' | 'activityLog'>): BackupPart[] {
+  return partsOf(file).filter((p) => !EXPORT_ONLY.includes(p));
+}
+
 export interface BackupFile {
   kind: typeof BACKUP_KIND;
+  /** the parts this file was taken with; absent = all of them */
+  parts?: BackupPart[];
   version: number;
   createdAt: string;
   source: BackupSource;
@@ -51,6 +115,15 @@ export interface BackupFile {
   customAlgorithms: { name: string; source: string }[] | null;
   /** the დათვლა window's general rules (2026-12-06); missing in older files */
   calcRules?: CalcRules;
+  /** names admins gave IP addresses (2026-12-08); null when they could not be read */
+  ipNames?: IpName[] | null;
+  /** the ლოგები page's history, newest first; kept as a record, never restored */
+  activityLog?: Record<string, unknown>[] | null;
+}
+
+export interface IpName {
+  ip: string;
+  name: string;
 }
 
 export interface BackupCounts {
@@ -60,6 +133,8 @@ export interface BackupCounts {
   stockRows: number;
   templates: number | null;
   algorithms: number | null;
+  ipNames: number | null;
+  logs: number | null;
 }
 
 export function countBackup(file: BackupFile): BackupCounts {
@@ -70,6 +145,8 @@ export function countBackup(file: BackupFile): BackupCounts {
     stockRows: file.materials.reduce((n, m) => n + Object.keys(m.stock ?? {}).length, 0),
     templates: file.templates ? file.templates.length : null,
     algorithms: file.customAlgorithms ? file.customAlgorithms.length : null,
+    ipNames: file.ipNames ? file.ipNames.length : null,
+    logs: file.activityLog ? file.activityLog.length : null,
   };
 }
 
@@ -127,6 +204,34 @@ export function restoreTarget(base: DataSnapshot, backup: DataSnapshot, mode: Im
   };
 }
 
+/**
+ * The file's data with only the chosen parts in it - what a restore should
+ * aim for. A part that is not chosen is taken from `base` (what is there now),
+ * so neither a merge nor a replace touches it.
+ *
+ * Catalog and stock are split inside the materials: the catalog without the
+ * stock keeps today's counts on the file's materials; the stock without the
+ * catalog puts the file's counts on today's materials.
+ */
+export function pickParts(base: DataSnapshot, file: DataSnapshot, parts: readonly BackupPart[]): DataSnapshot {
+  const has = (p: BackupPart) => parts.includes(p);
+  const stockOf = (list: Material[]) => new Map(list.map((m) => [m.id, m.stock ?? {}]));
+  let materials: Material[];
+  if (has('catalog') && has('stock')) materials = file.materials;
+  else if (has('catalog')) {
+    const now = stockOf(base.materials);
+    materials = file.materials.map((m) => ({ ...m, stock: now.get(m.id) ?? {} }));
+  } else if (has('stock')) {
+    const incoming = stockOf(file.materials);
+    materials = base.materials.map((m) => (incoming.has(m.id) ? { ...m, stock: incoming.get(m.id)! } : m));
+  } else materials = base.materials;
+  return {
+    documents: has('documents') ? file.documents : base.documents,
+    warehouses: has('stock') ? file.warehouses : base.warehouses,
+    materials,
+  };
+}
+
 // ── export ────────────────────────────────────────────────────────────────
 
 const SERVER_TIMEOUT_MS = 20_000;
@@ -136,6 +241,50 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
     p,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error('სერვერი არ პასუხობს')), ms)),
   ]);
+}
+
+/** The names admins gave IP addresses. Null for anyone else (the table is admin-only) or before migration 0018. */
+async function ipNames(): Promise<IpName[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from('ip_names').select('ip, name').order('ip');
+    if (error) return null;
+    return (data ?? []) as IpName[];
+  } catch {
+    return null;
+  }
+}
+
+/** Rows read per request; the server caps a single read at 1000. */
+const LOG_PAGE = 1000;
+/** Enough for years of an office's work, and still a file Notepad opens. */
+const LOG_MAX = 100_000;
+
+/** The whole activity log, newest first. Null when it cannot be read (not an admin, or no table yet). */
+async function activityLog(): Promise<Record<string, unknown>[] | null> {
+  if (!supabase) return null;
+  try {
+    const out: Record<string, unknown>[] = [];
+    for (let from = 0; from < LOG_MAX; from += LOG_PAGE) {
+      const { data, error } = await supabase
+        .from('activity_log')
+        .select('*')
+        .order('id', { ascending: false })
+        .range(from, from + LOG_PAGE - 1);
+      if (error) return out.length ? out : null;
+      out.push(...((data ?? []) as Record<string, unknown>[]));
+      if (!data || data.length < LOG_PAGE) break;
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** The extras every source of a backup carries. */
+async function extras(): Promise<Pick<BackupFile, 'customAlgorithms' | 'ipNames' | 'activityLog'>> {
+  const [customAlgorithms, names, log] = await Promise.all([algorithms(), ipNames(), activityLog()]);
+  return { customAlgorithms, ipNames: names, activityLog: log };
 }
 
 async function algorithms(): Promise<BackupFile['customAlgorithms']> {
@@ -164,6 +313,34 @@ function file(source: BackupSource, data: DataSnapshot, rest: Partial<BackupFile
 }
 
 /**
+ * Cut a full backup down to the chosen parts. Stock alone still carries the
+ * materials - their ids and names are what the counts belong to - but the
+ * file says it holds no catalog, so restoring it never touches one.
+ */
+export function onlyParts(full: BackupFile, parts: readonly BackupPart[]): BackupFile {
+  const has = (p: BackupPart) => parts.includes(p);
+  if (BACKUP_PARTS.every(has)) return { ...full, parts: [...BACKUP_PARTS] };
+  const materials = has('catalog') || has('stock')
+    ? has('stock')
+      ? full.materials
+      : full.materials.map((m) => ({ ...m, stock: {} }))
+    : [];
+  const out: BackupFile = {
+    ...full,
+    parts: BACKUP_PARTS.filter(has),
+    documents: has('documents') ? full.documents : [],
+    warehouses: has('stock') ? full.warehouses : [],
+    materials,
+    templates: has('templates') ? full.templates : null,
+    customAlgorithms: has('algorithms') ? full.customAlgorithms : null,
+    ipNames: has('ipNames') ? full.ipNames : null,
+    activityLog: has('logs') ? full.activityLog : null,
+  };
+  if (!has('calcRules')) delete out.calcRules;
+  return out;
+}
+
+/**
  * Gather a backup, from the best place that answers.
  *
  * The server first - it has everyone's latest. Edits on this screen not yet
@@ -175,7 +352,7 @@ export async function collectBackup(screen: ScreenData): Promise<BackupFile> {
   if (!isConfigured) {
     return file('local', screen, {
       templates: await listTemplates().catch(() => null),
-      customAlgorithms: await algorithms(),
+      ...(await extras()),
     });
   }
 
@@ -185,35 +362,48 @@ export async function collectBackup(screen: ScreenData): Promise<BackupFile> {
       SERVER_TIMEOUT_MS,
     );
     const data = screen.loaded && screen.pending ? restoreTarget(server, screen, 'merge') : server;
-    return file('server', data, { templates, customAlgorithms: await algorithms() });
+    return file('server', data, { templates, ...(await extras()) });
   } catch {
     /* fall through to the copies on this computer */
   }
 
   if (screen.loaded) {
-    return file('screen', screen, { templates: cachedTemplates(), customAlgorithms: await algorithms() });
+    return file('screen', screen, { templates: cachedTemplates(), ...(await extras()) });
   }
   const cached = await readSnapshotCache();
   if (cached) {
     return file('cache', cached.data, {
       cachedAt: new Date(cached.savedAt).toISOString(),
       templates: cachedTemplates(),
-      customAlgorithms: await algorithms(),
+      ...(await extras()),
     });
   }
   throw new Error('სერვერი არ პასუხობს და ამ ბრაუზერში შენახული ასლიც არ არის.');
 }
 
-export function backupFileName(at = new Date()): string {
+/** Short names for the file name, so a partial backup says so in the folder. */
+const PART_FILE: Record<BackupPart, string> = {
+  documents: 'drawings',
+  catalog: 'catalog',
+  stock: 'stock',
+  templates: 'templates',
+  algorithms: 'algorithms',
+  calcRules: 'rules',
+  ipNames: 'ipnames',
+  logs: 'logs',
+};
+
+export function backupFileName(at = new Date(), parts?: readonly BackupPart[]): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
-  return `kubi-backup-${stamp}.txt`;
+  const partial = parts && parts.length < BACKUP_PARTS.length ? `-${parts.map((p) => PART_FILE[p]).join('-')}` : '';
+  return `kubi-backup${partial}-${stamp}.txt`;
 }
 
 export function downloadBackup(backup: BackupFile): void {
   downloadBlob(
     new Blob([JSON.stringify(backup, null, 1)], { type: 'text/plain;charset=utf-8' }),
-    backupFileName(),
+    backupFileName(new Date(), partsOf(backup)),
   );
 }
 
@@ -294,6 +484,15 @@ export function parseBackup(text: string): ParsedBackup {
       })
     : null;
 
+  const ipNames = Array.isArray(r.ipNames)
+    ? list<IpName>(r.ipNames, (x) => {
+        const n = x as Partial<IpName>;
+        return typeof n?.ip === 'string' && n.ip && typeof n.name === 'string' && n.name.trim()
+          ? { ip: n.ip, name: n.name.trim() }
+          : null;
+      })
+    : null;
+
   return {
     skipped,
     backup: {
@@ -304,12 +503,19 @@ export function parseBackup(text: string): ParsedBackup {
         ? (r.source as BackupSource)
         : 'server',
       ...(typeof r.cachedAt === 'string' ? { cachedAt: r.cachedAt } : {}),
+      ...(Array.isArray(r.parts)
+        ? { parts: BACKUP_PARTS.filter((p) => (r.parts as unknown[]).includes(p)) }
+        : {}),
       warehouses,
       materials,
       documents,
       templates,
       customAlgorithms,
       ...(r.calcRules ? { calcRules: normalizeCalcRules(r.calcRules) } : {}),
+      ipNames,
+      activityLog: Array.isArray(r.activityLog)
+        ? (r.activityLog as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+        : null,
     },
   };
 }
@@ -336,30 +542,62 @@ export interface RestoreHooks {
  * server really holds and a "replace" removes exactly what the file lacks.
  * Then everything is read back, so the screen shows what the server now has.
  */
-export async function restoreBackup(backup: BackupFile, mode: ImportMode, hooks: RestoreHooks): Promise<void> {
+export async function restoreBackup(
+  backup: BackupFile,
+  mode: ImportMode,
+  hooks: RestoreHooks,
+  /** the parts to put back; the file's own parts when not given */
+  chosen: readonly BackupPart[] = partsOf(backup),
+): Promise<void> {
+  // Only what is both in the file and ticked: a part the file does not hold
+  // must never be "replaced" by its empty list.
+  const parts = chosen.filter((p) => partsOf(backup).includes(p));
+  const has = (p: BackupPart) => parts.includes(p);
   const incoming: DataSnapshot = {
     warehouses: backup.warehouses,
     materials: backup.materials,
     documents: backup.documents,
   };
+  const touchesData = has('documents') || has('catalog') || has('stock');
 
-  if (!isConfigured) {
-    hooks.adopt(restoreTarget(hooks.screen(), incoming, mode));
-  } else {
-    await hooks.flush();
-    const fresh = await fetchAll();
-    const target = restoreTarget(fresh, incoming, mode);
-    await applyPlan(diffSnapshots(fresh, target));
+  if (touchesData) {
+    if (!isConfigured) {
+      const now = hooks.screen();
+      hooks.adopt(restoreTarget(now, pickParts(now, incoming, parts), mode));
+    } else {
+      await hooks.flush();
+      const fresh = await fetchAll();
+      const target = restoreTarget(fresh, pickParts(fresh, incoming, parts), mode);
+      await applyPlan(diffSnapshots(fresh, target));
+    }
   }
 
-  if (backup.templates) await importTemplates(backup.templates, mode === 'replace');
-  if (backup.customAlgorithms) {
+  if (has('templates') && backup.templates) await importTemplates(backup.templates, mode === 'replace');
+  if (has('algorithms') && backup.customAlgorithms) {
     for (const a of backup.customAlgorithms) await saveCustomAlgorithm(a.name, a.source);
   }
 
   // The rules count only when the file has any: an older file, or one with
   // none set, leaves the ones in use alone.
-  if (backup.calcRules && ruleCount(backup.calcRules) > 0) {
+  if (has('ipNames') && backup.ipNames && supabase) {
+    if (mode === 'replace') {
+      const keep = new Set(backup.ipNames.map((n) => n.ip));
+      const { data } = await supabase.from('ip_names').select('ip');
+      const gone = ((data ?? []) as { ip: string }[]).map((r) => r.ip).filter((ip) => !keep.has(ip));
+      if (gone.length) {
+        const { error } = await supabase.from('ip_names').delete().in('ip', gone);
+        if (error) throw new Error(`IP სახელები: ${error.message}`);
+      }
+    }
+    if (backup.ipNames.length) {
+      const { error } = await supabase
+        .from('ip_names')
+        .upsert(backup.ipNames.map((n) => ({ ...n, updated_at: new Date().toISOString() })));
+      if (error) throw new Error(`IP სახელები: ${error.message}`);
+    }
+  }
+
+  if (has('calcRules') && backup.calcRules && ruleCount(backup.calcRules) > 0) {
     await saveServerRules(backup.calcRules);
     hooks.adoptRules?.(backup.calcRules);
   }
