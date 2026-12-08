@@ -36,8 +36,34 @@ export const BACKUP_VERSION = 1;
 /** Where the data in a file came from - said in the window, and kept in the file. */
 export type BackupSource = 'server' | 'screen' | 'cache' | 'local';
 
+/**
+ * The parts a backup can be taken or put back by - a checkbox each (the user,
+ * 2026-12-08: "backup only objects, backup projects ..."). Stock is its own
+ * part though it travels inside the materials: the counts change every day,
+ * the catalog almost never, and restoring one must not roll back the other.
+ */
+export type BackupPart = 'documents' | 'catalog' | 'stock' | 'templates' | 'algorithms' | 'calcRules';
+
+export const BACKUP_PARTS: readonly BackupPart[] = ['documents', 'catalog', 'stock', 'templates', 'algorithms', 'calcRules'];
+
+export const PART_LABEL: Record<BackupPart, string> = {
+  documents: 'ნახაზები (პროექტები) - ხაზებით, გაზომვებით, სტატუსით, კლიენტით და ფასებით',
+  catalog: 'კატალოგი - ობიექტები / მასალები, ზომებით და წონებით',
+  stock: 'მარაგი და საწყობები',
+  templates: 'შაბლონები ფასებით',
+  algorithms: 'ამოცნობის ალგორითმები',
+  calcRules: 'დათვლის წესები',
+};
+
+/** What a file holds. Files from before the parts existed hold everything. */
+export function partsOf(file: Pick<BackupFile, 'parts'>): BackupPart[] {
+  return file.parts?.length ? BACKUP_PARTS.filter((p) => file.parts!.includes(p)) : [...BACKUP_PARTS];
+}
+
 export interface BackupFile {
   kind: typeof BACKUP_KIND;
+  /** the parts this file was taken with; absent = all of them */
+  parts?: BackupPart[];
   version: number;
   createdAt: string;
   source: BackupSource;
@@ -127,6 +153,34 @@ export function restoreTarget(base: DataSnapshot, backup: DataSnapshot, mode: Im
   };
 }
 
+/**
+ * The file's data with only the chosen parts in it - what a restore should
+ * aim for. A part that is not chosen is taken from `base` (what is there now),
+ * so neither a merge nor a replace touches it.
+ *
+ * Catalog and stock are split inside the materials: the catalog without the
+ * stock keeps today's counts on the file's materials; the stock without the
+ * catalog puts the file's counts on today's materials.
+ */
+export function pickParts(base: DataSnapshot, file: DataSnapshot, parts: readonly BackupPart[]): DataSnapshot {
+  const has = (p: BackupPart) => parts.includes(p);
+  const stockOf = (list: Material[]) => new Map(list.map((m) => [m.id, m.stock ?? {}]));
+  let materials: Material[];
+  if (has('catalog') && has('stock')) materials = file.materials;
+  else if (has('catalog')) {
+    const now = stockOf(base.materials);
+    materials = file.materials.map((m) => ({ ...m, stock: now.get(m.id) ?? {} }));
+  } else if (has('stock')) {
+    const incoming = stockOf(file.materials);
+    materials = base.materials.map((m) => (incoming.has(m.id) ? { ...m, stock: incoming.get(m.id)! } : m));
+  } else materials = base.materials;
+  return {
+    documents: has('documents') ? file.documents : base.documents,
+    warehouses: has('stock') ? file.warehouses : base.warehouses,
+    materials,
+  };
+}
+
 // ── export ────────────────────────────────────────────────────────────────
 
 const SERVER_TIMEOUT_MS = 20_000;
@@ -161,6 +215,32 @@ function file(source: BackupSource, data: DataSnapshot, rest: Partial<BackupFile
     calcRules: getCalcRules(),
     ...rest,
   };
+}
+
+/**
+ * Cut a full backup down to the chosen parts. Stock alone still carries the
+ * materials - their ids and names are what the counts belong to - but the
+ * file says it holds no catalog, so restoring it never touches one.
+ */
+export function onlyParts(full: BackupFile, parts: readonly BackupPart[]): BackupFile {
+  const has = (p: BackupPart) => parts.includes(p);
+  if (BACKUP_PARTS.every(has)) return { ...full, parts: [...BACKUP_PARTS] };
+  const materials = has('catalog') || has('stock')
+    ? has('stock')
+      ? full.materials
+      : full.materials.map((m) => ({ ...m, stock: {} }))
+    : [];
+  const out: BackupFile = {
+    ...full,
+    parts: BACKUP_PARTS.filter(has),
+    documents: has('documents') ? full.documents : [],
+    warehouses: has('stock') ? full.warehouses : [],
+    materials,
+    templates: has('templates') ? full.templates : null,
+    customAlgorithms: has('algorithms') ? full.customAlgorithms : null,
+  };
+  if (!has('calcRules')) delete out.calcRules;
+  return out;
 }
 
 /**
@@ -204,16 +284,27 @@ export async function collectBackup(screen: ScreenData): Promise<BackupFile> {
   throw new Error('სერვერი არ პასუხობს და ამ ბრაუზერში შენახული ასლიც არ არის.');
 }
 
-export function backupFileName(at = new Date()): string {
+/** Short names for the file name, so a partial backup says so in the folder. */
+const PART_FILE: Record<BackupPart, string> = {
+  documents: 'drawings',
+  catalog: 'catalog',
+  stock: 'stock',
+  templates: 'templates',
+  algorithms: 'algorithms',
+  calcRules: 'rules',
+};
+
+export function backupFileName(at = new Date(), parts?: readonly BackupPart[]): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
-  return `kubi-backup-${stamp}.txt`;
+  const partial = parts && parts.length < BACKUP_PARTS.length ? `-${parts.map((p) => PART_FILE[p]).join('-')}` : '';
+  return `kubi-backup${partial}-${stamp}.txt`;
 }
 
 export function downloadBackup(backup: BackupFile): void {
   downloadBlob(
     new Blob([JSON.stringify(backup, null, 1)], { type: 'text/plain;charset=utf-8' }),
-    backupFileName(),
+    backupFileName(new Date(), partsOf(backup)),
   );
 }
 
@@ -304,6 +395,9 @@ export function parseBackup(text: string): ParsedBackup {
         ? (r.source as BackupSource)
         : 'server',
       ...(typeof r.cachedAt === 'string' ? { cachedAt: r.cachedAt } : {}),
+      ...(Array.isArray(r.parts)
+        ? { parts: BACKUP_PARTS.filter((p) => (r.parts as unknown[]).includes(p)) }
+        : {}),
       warehouses,
       materials,
       documents,
@@ -336,30 +430,44 @@ export interface RestoreHooks {
  * server really holds and a "replace" removes exactly what the file lacks.
  * Then everything is read back, so the screen shows what the server now has.
  */
-export async function restoreBackup(backup: BackupFile, mode: ImportMode, hooks: RestoreHooks): Promise<void> {
+export async function restoreBackup(
+  backup: BackupFile,
+  mode: ImportMode,
+  hooks: RestoreHooks,
+  /** the parts to put back; the file's own parts when not given */
+  chosen: readonly BackupPart[] = partsOf(backup),
+): Promise<void> {
+  // Only what is both in the file and ticked: a part the file does not hold
+  // must never be "replaced" by its empty list.
+  const parts = chosen.filter((p) => partsOf(backup).includes(p));
+  const has = (p: BackupPart) => parts.includes(p);
   const incoming: DataSnapshot = {
     warehouses: backup.warehouses,
     materials: backup.materials,
     documents: backup.documents,
   };
+  const touchesData = has('documents') || has('catalog') || has('stock');
 
-  if (!isConfigured) {
-    hooks.adopt(restoreTarget(hooks.screen(), incoming, mode));
-  } else {
-    await hooks.flush();
-    const fresh = await fetchAll();
-    const target = restoreTarget(fresh, incoming, mode);
-    await applyPlan(diffSnapshots(fresh, target));
+  if (touchesData) {
+    if (!isConfigured) {
+      const now = hooks.screen();
+      hooks.adopt(restoreTarget(now, pickParts(now, incoming, parts), mode));
+    } else {
+      await hooks.flush();
+      const fresh = await fetchAll();
+      const target = restoreTarget(fresh, pickParts(fresh, incoming, parts), mode);
+      await applyPlan(diffSnapshots(fresh, target));
+    }
   }
 
-  if (backup.templates) await importTemplates(backup.templates, mode === 'replace');
-  if (backup.customAlgorithms) {
+  if (has('templates') && backup.templates) await importTemplates(backup.templates, mode === 'replace');
+  if (has('algorithms') && backup.customAlgorithms) {
     for (const a of backup.customAlgorithms) await saveCustomAlgorithm(a.name, a.source);
   }
 
   // The rules count only when the file has any: an older file, or one with
   // none set, leaves the ones in use alone.
-  if (backup.calcRules && ruleCount(backup.calcRules) > 0) {
+  if (has('calcRules') && backup.calcRules && ruleCount(backup.calcRules) > 0) {
     await saveServerRules(backup.calcRules);
     hooks.adoptRules?.(backup.calcRules);
   }
