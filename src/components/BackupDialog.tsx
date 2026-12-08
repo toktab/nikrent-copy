@@ -2,12 +2,14 @@ import { useState } from 'react';
 import {
   BACKUP_PARTS,
   collectBackup,
+  EXPORT_ONLY,
   countBackup,
   downloadBackup,
   onlyParts,
   PART_LABEL,
   parseBackup,
   partsOf,
+  restorableParts,
   restoreBackup,
   type BackupFile,
   type BackupPart,
@@ -62,6 +64,16 @@ function Counts({ file }: { file: BackupFile }) {
         </li>
       )}
       {has('calcRules') && <li>დათვლის წესები</li>}
+      {has('ipNames') && (
+        <li>
+          IP სახელი: <b>{c.ipNames ?? 'ვერ წაიკითხა (მხოლოდ ადმინისთვის)'}</b>
+        </li>
+      )}
+      {has('logs') && (
+        <li>
+          ლოგის ჩანაწერი: <b>{c.logs ?? 'ვერ წაიკითხა (მხოლოდ ადმინისთვის)'}</b>
+        </li>
+      )}
     </ul>
   );
 }
@@ -75,11 +87,14 @@ function PartChecks({
   onChange,
   available = BACKUP_PARTS,
   disabled,
+  why = () => 'ამ ფაილში არ არის',
 }: {
   value: BackupPart[];
   onChange: (parts: BackupPart[]) => void;
   available?: readonly BackupPart[];
   disabled?: boolean;
+  /** what a greyed-out part says on hover */
+  why?: (p: BackupPart) => string;
 }) {
   const all = available.every((p) => value.includes(p));
   return (
@@ -98,7 +113,7 @@ function PartChecks({
       {BACKUP_PARTS.map((p) => {
         const there = available.includes(p);
         return (
-          <label key={p} className={`vis-check${there ? '' : ' disabled'}`} title={there ? undefined : 'ამ ფაილში არ არის'}>
+          <label key={p} className={`vis-check${there ? '' : ' disabled'}`} title={there ? undefined : why(p)}>
             <input
               type="checkbox"
               checked={there && value.includes(p)}
@@ -189,7 +204,7 @@ export function BackupDialog() {
     try {
       const { backup, skipped } = parseBackup(await readFileAsText(f));
       setPicked({ name: f.name, file: backup, skipped });
-      setImportParts(partsOf(backup));
+      setImportParts(restorableParts(backup));
       setSure(false);
     } catch (e) {
       setPicked(null);
@@ -295,7 +310,12 @@ export function BackupDialog() {
                   setImportParts(next);
                   setSure(false);
                 }}
-                available={partsOf(picked.file)}
+                available={restorableParts(picked.file)}
+                why={(p) =>
+                  EXPORT_ONLY.includes(p) && partsOf(picked.file).includes(p)
+                    ? 'ლოგი ფაილში ჩანაწერად რჩება - აღდგენა არ შეიძლება: ავტორი, დრო და IP სერვერი წერს'
+                    : 'ამ ფაილში არ არის'
+                }
                 disabled={!!busy}
               />
 

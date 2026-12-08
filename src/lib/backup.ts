@@ -2,7 +2,7 @@ import type { DrawingDoc, DrawingStatus, Material, Warehouse } from '../types';
 import { sanitizeMaterial } from './catalogFile';
 import { downloadBlob } from './files';
 import { applyPlan, fetchAll } from './repo';
-import { isConfigured } from './supabase';
+import { isConfigured, supabase } from './supabase';
 import { diffSnapshots, type DataSnapshot } from './syncDiff';
 import {
   cachedTemplates,
@@ -42,9 +42,34 @@ export type BackupSource = 'server' | 'screen' | 'cache' | 'local';
  * part though it travels inside the materials: the counts change every day,
  * the catalog almost never, and restoring one must not roll back the other.
  */
-export type BackupPart = 'documents' | 'catalog' | 'stock' | 'templates' | 'algorithms' | 'calcRules';
+export type BackupPart =
+  | 'documents'
+  | 'catalog'
+  | 'stock'
+  | 'templates'
+  | 'algorithms'
+  | 'calcRules'
+  | 'ipNames'
+  | 'logs';
 
-export const BACKUP_PARTS: readonly BackupPart[] = ['documents', 'catalog', 'stock', 'templates', 'algorithms', 'calcRules'];
+export const BACKUP_PARTS: readonly BackupPart[] = [
+  'documents',
+  'catalog',
+  'stock',
+  'templates',
+  'algorithms',
+  'calcRules',
+  'ipNames',
+  'logs',
+];
+
+/**
+ * Parts that can be saved but not put back. The log's author, time and IP are
+ * stamped by the database as each line arrives, so a restored line would claim
+ * to be the restorer's, made now - worse than no line. The file keeps the
+ * record; the live log keeps growing on its own.
+ */
+export const EXPORT_ONLY: readonly BackupPart[] = ['logs'];
 
 export const PART_LABEL: Record<BackupPart, string> = {
   documents: 'ნახაზები (პროექტები) - ხაზებით, გაზომვებით, სტატუსით, კლიენტით და ფასებით',
@@ -53,11 +78,24 @@ export const PART_LABEL: Record<BackupPart, string> = {
   templates: 'შაბლონები ფასებით',
   algorithms: 'ამოცნობის ალგორითმები',
   calcRules: 'დათვლის წესები',
+  ipNames: 'IP მისამართების სახელები',
+  logs: 'ლოგები - ყველა მოქმედების ისტორია',
 };
 
-/** What a file holds. Files from before the parts existed hold everything. */
-export function partsOf(file: Pick<BackupFile, 'parts'>): BackupPart[] {
-  return file.parts?.length ? BACKUP_PARTS.filter((p) => file.parts!.includes(p)) : [...BACKUP_PARTS];
+/**
+ * What a file holds. Files from before the parts existed hold everything that
+ * existed then - every part but the IP names and the log, unless they are there.
+ */
+export function partsOf(file: Pick<BackupFile, 'parts' | 'ipNames' | 'activityLog'>): BackupPart[] {
+  if (file.parts?.length) return BACKUP_PARTS.filter((p) => file.parts!.includes(p));
+  return BACKUP_PARTS.filter(
+    (p) => (p !== 'ipNames' || Array.isArray(file.ipNames)) && (p !== 'logs' || Array.isArray(file.activityLog)),
+  );
+}
+
+/** The parts of a file that can be put back. */
+export function restorableParts(file: Pick<BackupFile, 'parts' | 'ipNames' | 'activityLog'>): BackupPart[] {
+  return partsOf(file).filter((p) => !EXPORT_ONLY.includes(p));
 }
 
 export interface BackupFile {
@@ -77,6 +115,15 @@ export interface BackupFile {
   customAlgorithms: { name: string; source: string }[] | null;
   /** the დათვლა window's general rules (2026-12-06); missing in older files */
   calcRules?: CalcRules;
+  /** names admins gave IP addresses (2026-12-08); null when they could not be read */
+  ipNames?: IpName[] | null;
+  /** the ლოგები page's history, newest first; kept as a record, never restored */
+  activityLog?: Record<string, unknown>[] | null;
+}
+
+export interface IpName {
+  ip: string;
+  name: string;
 }
 
 export interface BackupCounts {
@@ -86,6 +133,8 @@ export interface BackupCounts {
   stockRows: number;
   templates: number | null;
   algorithms: number | null;
+  ipNames: number | null;
+  logs: number | null;
 }
 
 export function countBackup(file: BackupFile): BackupCounts {
@@ -96,6 +145,8 @@ export function countBackup(file: BackupFile): BackupCounts {
     stockRows: file.materials.reduce((n, m) => n + Object.keys(m.stock ?? {}).length, 0),
     templates: file.templates ? file.templates.length : null,
     algorithms: file.customAlgorithms ? file.customAlgorithms.length : null,
+    ipNames: file.ipNames ? file.ipNames.length : null,
+    logs: file.activityLog ? file.activityLog.length : null,
   };
 }
 
@@ -192,6 +243,50 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
+/** The names admins gave IP addresses. Null for anyone else (the table is admin-only) or before migration 0018. */
+async function ipNames(): Promise<IpName[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from('ip_names').select('ip, name').order('ip');
+    if (error) return null;
+    return (data ?? []) as IpName[];
+  } catch {
+    return null;
+  }
+}
+
+/** Rows read per request; the server caps a single read at 1000. */
+const LOG_PAGE = 1000;
+/** Enough for years of an office's work, and still a file Notepad opens. */
+const LOG_MAX = 100_000;
+
+/** The whole activity log, newest first. Null when it cannot be read (not an admin, or no table yet). */
+async function activityLog(): Promise<Record<string, unknown>[] | null> {
+  if (!supabase) return null;
+  try {
+    const out: Record<string, unknown>[] = [];
+    for (let from = 0; from < LOG_MAX; from += LOG_PAGE) {
+      const { data, error } = await supabase
+        .from('activity_log')
+        .select('*')
+        .order('id', { ascending: false })
+        .range(from, from + LOG_PAGE - 1);
+      if (error) return out.length ? out : null;
+      out.push(...((data ?? []) as Record<string, unknown>[]));
+      if (!data || data.length < LOG_PAGE) break;
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** The extras every source of a backup carries. */
+async function extras(): Promise<Pick<BackupFile, 'customAlgorithms' | 'ipNames' | 'activityLog'>> {
+  const [customAlgorithms, names, log] = await Promise.all([algorithms(), ipNames(), activityLog()]);
+  return { customAlgorithms, ipNames: names, activityLog: log };
+}
+
 async function algorithms(): Promise<BackupFile['customAlgorithms']> {
   try {
     const { items } = await listCustomAlgorithms();
@@ -238,6 +333,8 @@ export function onlyParts(full: BackupFile, parts: readonly BackupPart[]): Backu
     materials,
     templates: has('templates') ? full.templates : null,
     customAlgorithms: has('algorithms') ? full.customAlgorithms : null,
+    ipNames: has('ipNames') ? full.ipNames : null,
+    activityLog: has('logs') ? full.activityLog : null,
   };
   if (!has('calcRules')) delete out.calcRules;
   return out;
@@ -255,7 +352,7 @@ export async function collectBackup(screen: ScreenData): Promise<BackupFile> {
   if (!isConfigured) {
     return file('local', screen, {
       templates: await listTemplates().catch(() => null),
-      customAlgorithms: await algorithms(),
+      ...(await extras()),
     });
   }
 
@@ -265,20 +362,20 @@ export async function collectBackup(screen: ScreenData): Promise<BackupFile> {
       SERVER_TIMEOUT_MS,
     );
     const data = screen.loaded && screen.pending ? restoreTarget(server, screen, 'merge') : server;
-    return file('server', data, { templates, customAlgorithms: await algorithms() });
+    return file('server', data, { templates, ...(await extras()) });
   } catch {
     /* fall through to the copies on this computer */
   }
 
   if (screen.loaded) {
-    return file('screen', screen, { templates: cachedTemplates(), customAlgorithms: await algorithms() });
+    return file('screen', screen, { templates: cachedTemplates(), ...(await extras()) });
   }
   const cached = await readSnapshotCache();
   if (cached) {
     return file('cache', cached.data, {
       cachedAt: new Date(cached.savedAt).toISOString(),
       templates: cachedTemplates(),
-      customAlgorithms: await algorithms(),
+      ...(await extras()),
     });
   }
   throw new Error('სერვერი არ პასუხობს და ამ ბრაუზერში შენახული ასლიც არ არის.');
@@ -292,6 +389,8 @@ const PART_FILE: Record<BackupPart, string> = {
   templates: 'templates',
   algorithms: 'algorithms',
   calcRules: 'rules',
+  ipNames: 'ipnames',
+  logs: 'logs',
 };
 
 export function backupFileName(at = new Date(), parts?: readonly BackupPart[]): string {
@@ -385,6 +484,15 @@ export function parseBackup(text: string): ParsedBackup {
       })
     : null;
 
+  const ipNames = Array.isArray(r.ipNames)
+    ? list<IpName>(r.ipNames, (x) => {
+        const n = x as Partial<IpName>;
+        return typeof n?.ip === 'string' && n.ip && typeof n.name === 'string' && n.name.trim()
+          ? { ip: n.ip, name: n.name.trim() }
+          : null;
+      })
+    : null;
+
   return {
     skipped,
     backup: {
@@ -404,6 +512,10 @@ export function parseBackup(text: string): ParsedBackup {
       templates,
       customAlgorithms,
       ...(r.calcRules ? { calcRules: normalizeCalcRules(r.calcRules) } : {}),
+      ipNames,
+      activityLog: Array.isArray(r.activityLog)
+        ? (r.activityLog as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+        : null,
     },
   };
 }
@@ -467,6 +579,24 @@ export async function restoreBackup(
 
   // The rules count only when the file has any: an older file, or one with
   // none set, leaves the ones in use alone.
+  if (has('ipNames') && backup.ipNames && supabase) {
+    if (mode === 'replace') {
+      const keep = new Set(backup.ipNames.map((n) => n.ip));
+      const { data } = await supabase.from('ip_names').select('ip');
+      const gone = ((data ?? []) as { ip: string }[]).map((r) => r.ip).filter((ip) => !keep.has(ip));
+      if (gone.length) {
+        const { error } = await supabase.from('ip_names').delete().in('ip', gone);
+        if (error) throw new Error(`IP სახელები: ${error.message}`);
+      }
+    }
+    if (backup.ipNames.length) {
+      const { error } = await supabase
+        .from('ip_names')
+        .upsert(backup.ipNames.map((n) => ({ ...n, updated_at: new Date().toISOString() })));
+      if (error) throw new Error(`IP სახელები: ${error.message}`);
+    }
+  }
+
   if (has('calcRules') && backup.calcRules && ruleCount(backup.calcRules) > 0) {
     await saveServerRules(backup.calcRules);
     hooks.adoptRules?.(backup.calcRules);

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BACKUP_KIND, BACKUP_PARTS, onlyParts, parseBackup, partsOf, pickParts, restoreTarget, type BackupFile } from '../backup';
+import {
+  BACKUP_KIND,
+  BACKUP_PARTS,
+  onlyParts,
+  parseBackup,
+  partsOf,
+  pickParts,
+  restorableParts,
+  restoreTarget,
+  type BackupFile,
+} from '../backup';
 import { diffSnapshots, type DataSnapshot } from '../syncDiff';
 import type { DrawingDoc, Material } from '../../types';
 
@@ -159,7 +169,29 @@ describe('backing up and restoring by part', () => {
     expect(cut.templates).toBeNull();
     // and it survives the trip through a file
     expect(partsOf(parseBackup(JSON.stringify(cut)).backup)).toEqual(['catalog']);
-    // a file from before parts existed holds everything
-    expect(partsOf(parseBackup(JSON.stringify({ ...full, parts: undefined })).backup)).toEqual([...BACKUP_PARTS]);
+    // a file from before parts existed holds everything there was then
+    expect(partsOf(parseBackup(JSON.stringify({ ...full, parts: undefined })).backup)).toEqual(
+      BACKUP_PARTS.filter((p) => p !== 'ipNames' && p !== 'logs'),
+    );
+  });
+
+  it('keeps IP names and the log, and never offers the log back', () => {
+    const full: BackupFile = {
+      kind: BACKUP_KIND,
+      version: 1,
+      createdAt: '',
+      source: 'server',
+      ...backup,
+      templates: [],
+      customAlgorithms: [],
+      ipNames: [{ ip: '1.2.3.4', name: 'ბადრის კომპიუტერი' }, { ip: '', name: 'x' }],
+      activityLog: [{ id: 1, action: 'deleteSelected' }],
+    };
+    const { backup: b, skipped } = parseBackup(JSON.stringify(onlyParts(full, ['ipNames', 'logs'])));
+    expect(skipped).toBe(1);
+    expect(b.ipNames).toEqual([{ ip: '1.2.3.4', name: 'ბადრის კომპიუტერი' }]);
+    expect(b.activityLog).toHaveLength(1);
+    expect(partsOf(b)).toEqual(['ipNames', 'logs']);
+    expect(restorableParts(b)).toEqual(['ipNames']);
   });
 });
