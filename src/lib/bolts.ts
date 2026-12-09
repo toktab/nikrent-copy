@@ -1,4 +1,5 @@
 import type { Material, Piece } from '../types';
+import { isFreshFor } from './fresh';
 import { soloPanels, placedWalers, walerTotals } from './walers';
 import { cornerConnectorSpots, cornerConnectorTotals } from './cornerConnectors';
 import { isConnector, isLatch, isLinear, isNut, normalizeRot, pieceBounds, planH, planW, type Rect } from './geometry';
@@ -446,6 +447,41 @@ const ROD_OFF = 'rod:';
  * back, and every one of that kind placed by hand goes, so the marks are once
  * again exactly the worked-out ones.
  */
+/** The ჭანჭიკები kinds that stand on the drawing as pieces, which a row click can overwrite. */
+export type PlacedKind = 'connectors' | 'rods' | 'nuts' | 'latches' | 'crocodiles' | 'frogs' | 'props';
+
+/** Whether a catalog part is a piece of that ჭანჭიკი kind - what `resetBolts` takes away. */
+export function isPieceOfKind(m: Material, kind: PlacedKind): boolean {
+  switch (kind) {
+    case 'connectors':
+      return isConnector(m);
+    case 'rods':
+      return isRod(m);
+    case 'nuts':
+      return isNut(m);
+    case 'latches':
+      return isLatch(m);
+    case 'crocodiles':
+      return isCrocodile(m);
+    case 'frogs':
+      return isFrog(m);
+    case 'props':
+      return m.category === 'post';
+  }
+}
+
+/**
+ * The pieces of a kind put down by hand (no `Piece.byRule`): what a row click
+ * asks about before it overwrites them (the user, 2026-12-09).
+ */
+export function handPlacedOfKind(pieces: Piece[], byId: Map<string, Material>, kind: PlacedKind): Piece[] {
+  return pieces.filter((p) => {
+    if (p.byRule) return false;
+    const m = byId.get(p.materialId);
+    return !!m && isPieceOfKind(m, kind);
+  });
+}
+
 export function resetBolts(
   pieces: Piece[],
   byId: Map<string, Material>,
@@ -727,7 +763,7 @@ function allRods(pieces: Piece[], byId: Map<string, Material>, all: boolean): Ro
   // No შტირი is worked out at a joint of a piece put down since the last
   // reset (Piece.fresh) - nothing appears by itself.
   const joints = inlineJoints(
-    pieces.filter((p) => !p.fresh),
+    pieces.filter((p) => !isFreshFor(p, 'rods')),
     byId,
   );
   const reach = longestRod(byId) - ROD_OVERHANG_CM * 2;

@@ -201,6 +201,8 @@ export default function App() {
           confirmLabel={dialog.confirmLabel}
           danger={dialog.danger}
           onConfirm={dialog.onConfirm}
+          altLabel={dialog.altLabel}
+          onAlt={dialog.onAlt}
           onCancel={closeDialog}
         />
       )}

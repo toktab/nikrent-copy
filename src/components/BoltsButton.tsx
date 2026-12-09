@@ -6,7 +6,7 @@ import { Menu, MenuItem, MenuLabel, MenuSep } from './Menu';
 import { Icon } from './Icon';
 import { ClampShape, ConnectorGlyph, NutGlyph, RING, WingShape } from './BoltLayer';
 import { smallNutTotals } from '../lib/cornerConnectors';
-import { fullHeadTotals, rodSizes } from '../lib/bolts';
+import { fullHeadTotals, handPlacedOfKind, rodSizes, type PlacedKind } from '../lib/bolts';
 import { CrocodileShape, FrogShape, PanelHolderShape } from './ShapeSvg';
 import { soloPanels, placedWalers, WALER_LOCK_NAME, WALER_ROD_NAME, walerSizes, walerTotals } from '../lib/walers';
 import { CORNER_CONNECTOR_NAME, cornerConnectorSpots, cornerConnectorTotals, kindSpots, FULL_HEAD_NAME, HALF_HEAD_NAME, INNER_CONNECTOR_NAME, SMALL_NUT_NAME } from '../lib/cornerConnectors';
@@ -84,6 +84,43 @@ export function BoltsButton() {
   // Only the kinds the drawing has on are counted (lib/boltKinds.ts).
   const on = useKindsOn();
   const setKindOn = useEditorStore((s) => s.setKindOn);
+  const openDialog = useEditorStore((s) => s.openDialog);
+  /**
+   * A row click (the user, 2026-12-09): on puts the kind down by its rules
+   * now, off takes it away - but where some of it was put down by hand, ask
+   * first whether to overwrite that too.
+   */
+  const clickKind = (kinds: KindKey[], next: boolean, placed: PlacedKind | null, label: string) => {
+    const run = (keepHand: boolean) => {
+      for (const k of kinds) setKindOn(k, next, { keepHand });
+    };
+    const hand = placed ? handPlacedOfKind(pieces, byId, placed).length : 0;
+    if (!hand) {
+      run(false);
+      return;
+    }
+    if (next) {
+      openDialog({
+        kind: 'confirm',
+        title: 'ყურადღება',
+        message: `ნახაზზე ხელით დასმული ${label} დგას (${hand} ც.). გადავაწერო წესებით დასმულით? ხელით დასმული წაიშლება.`,
+        confirmLabel: 'გადაწერა',
+        danger: true,
+        onConfirm: () => run(false),
+        altLabel: 'ხელით დასმულის დატოვება',
+        onAlt: () => run(true),
+      });
+    } else {
+      openDialog({
+        kind: 'confirm',
+        title: 'ყურადღება',
+        message: `ნახაზზე ხელით დასმული ${label} დგას (${hand} ც.). გამორთვა მათაც წაშლის.`,
+        confirmLabel: 'წაშლა',
+        danger: true,
+        onConfirm: () => run(false),
+      });
+    }
+  };
   const groups = useMemo(() => boltGroups(pieces, byId, on), [pieces, byId, on]);
   // Worked-out walers only with the kind on; the ones put down by hand always -
   // placing one never switches the kind on (the user, 2026-12-05).
@@ -165,7 +202,7 @@ export function BoltsButton() {
         title="კონექტორი 25 სმ: T-შეერთებაზე (5 ც. ადგილზე), გარე კუთხეში ჩ5-ით და შიდა კუთხეში ჩ5 / ჩ10-ით (300-ზე 5, 150 / 90-ზე 2). დაისმება „ავტომატურად თავიდან დასმა“-თი ან ხელით"
         trail={<KindTrail groups={connectorGroups} on={connectorsOn} shown={connectorsShown} onEye={toggleConnectorsShown} />}
         onClick={() => {
-          for (const k of ['connectors', 'cornerConnectors', 'innerConnectors'] as const) setKindOn(k, !connectorsOn);
+          clickKind(['connectors', 'cornerConnectors', 'innerConnectors'], !connectorsOn, 'connectors', 'კონექტორი');
         }}
       >
         <span className={`bolts-kind${connectorsOn ? '' : ' off'}`}>
@@ -178,7 +215,7 @@ export function BoltsButton() {
       <MenuItem
         title="შიდა და გარე მხარის ერთმანეთის პირდაპირ მდგარ შეერთებებში და ხელით დასმული"
         trail={<KindTrail groups={groups.rods} on={on.rods} shown={shown.rods} onEye={() => toggleBoltKind('rods')} />}
-        onClick={() => setKindOn('rods', !on.rods)}
+        onClick={() => clickKind(['rods'], !on.rods, 'rods', 'შტირი')}
       >
         <span className={`bolts-kind${on.rods ? '' : ' off'}`}>
           <svg className="rods-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -203,7 +240,7 @@ export function BoltsButton() {
       <MenuItem
         title="შტირი × 2 (თითო ბოლოზე) + კონექტორები + ვოლერის შტირები + კუთხის კონექტორები 25 სმ + შტირები 40 სმ ნახევარი თავით - თითო თითოზე"
         trail={<KindTrail groups={groups.nuts} on={on.nuts} shown={shown.nuts} onEye={() => toggleBoltKind('nuts')} />}
-        onClick={() => setKindOn('nuts', !on.nuts)}
+        onClick={() => clickKind(['nuts'], !on.nuts, 'nuts', 'ქანჩი + დისკო')}
       >
         <span className={`bolts-kind${on.nuts ? '' : ' off'}`}>
           <svg className="nuts-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -219,7 +256,7 @@ export function BoltsButton() {
       <MenuItem
         title="შტირის ორივე მხარეს, კედლის გარე მხარეზე - შტირებს შორის: 8 300-ზე, 2 150 / 90-ზე"
         trail={<KindTrail groups={groups.latches} on={on.latches} shown={shown.latches} onEye={() => toggleBoltKind('latches')} />}
-        onClick={() => setKindOn('latches', !on.latches)}
+        onClick={() => clickKind(['latches'], !on.latches, 'latches', 'ჩამკეტი fix')}
       >
         <span className={`bolts-kind${on.latches ? '' : ' off'}`}>
           <svg className="latch-mark" width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
@@ -243,7 +280,7 @@ export function BoltsButton() {
             }}
           />
         }
-        onClick={() => setKindOn('walers', !on.walers)}
+        onClick={() => clickKind(['walers'], !on.walers, null, 'ვოლერი')}
       >
         <span className={`bolts-kind${on.walers || walers.walers > 0 ? '' : ' off'}`}>
           <svg className="walers-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -293,7 +330,7 @@ export function BoltsButton() {
             }}
           />
         }
-        onClick={() => setKindOn('halfHead', !on.halfHead)}
+        onClick={() => clickKind(['halfHead'], !on.halfHead, null, '')}
       >
         <span className={`bolts-kind${on.halfHead || cc.halfHead > 0 ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
@@ -317,7 +354,7 @@ export function BoltsButton() {
             }}
           />
         }
-        onClick={() => setKindOn('fullHead', !on.fullHead)}
+        onClick={() => clickKind(['fullHead'], !on.fullHead, null, '')}
       >
         {/* Looked switched off while its count still showed (the user's first
             picture, 2026-12-05): the walers' own 40 სმ heads count with the
@@ -345,7 +382,7 @@ export function BoltsButton() {
             }}
           />
         }
-        onClick={() => setKindOn('smallNuts', !on.smallNuts)}
+        onClick={() => clickKind(['smallNuts'], !on.smallNuts, null, '')}
       >
         <span className={`bolts-kind${on.smallNuts ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
@@ -376,7 +413,7 @@ export function BoltsButton() {
       <MenuItem
         title="ორ პანელს შორის ჩაკერება - ნიანგი სამივეზე გადადის, ფასადის უკანა მხარეს. 300-ზე 4, 150 / 90-ზე 2. დაისმება „ავტომატურად თავიდან დასმა“-თი ან ხელით"
         trail={<KindTrail groups={groups.crocodiles} on={on.crocodiles} shown={shown.crocodiles} onEye={() => toggleBoltKind('crocodiles')} />}
-        onClick={() => setKindOn('crocodiles', !on.crocodiles)}
+        onClick={() => clickKind(['crocodiles'], !on.crocodiles, 'crocodiles', 'ნიანგი')}
       >
         <span className={`bolts-kind${on.crocodiles ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="0 -4 24 12" aria-hidden="true">
@@ -388,7 +425,7 @@ export function BoltsButton() {
       <MenuItem
         title="ორი პანელი ერთმანეთის გვერდით, ჩაკერების გარეშე - ბაყაყი ორივეზე, ფასადის უკანა მხარეს. 300-ზე 4, 150 / 90-ზე 2. დაისმება „ავტომატურად თავიდან დასმა“-თი ან ხელით"
         trail={<KindTrail groups={groups.frogs} on={on.frogs} shown={shown.frogs} onEye={() => toggleBoltKind('frogs')} />}
-        onClick={() => setKindOn('frogs', !on.frogs)}
+        onClick={() => clickKind(['frogs'], !on.frogs, 'frogs', 'ბაყაყი')}
       >
         <span className={`bolts-kind${on.frogs ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="0 -3 14 10" aria-hidden="true">
@@ -400,7 +437,7 @@ export function BoltsButton() {
       <MenuItem
         title="დგარი და თავი: პატარა - 150 / 90-იან პანელზე, დიდი - 300-იანზე. „ავტომატურად თავიდან დასმა“ - თითო ყოველ ცალმხრივ პანელზე (პირისპირ პანელი რომ არ აქვს), ზურგიდან, შუაში. ხელითაც - პანელს ეკვრის"
         trail={<KindTrail groups={groups.props} on={on.props} shown={shown.props} onEye={() => toggleBoltKind('props')} />}
-        onClick={() => setKindOn('props', !on.props)}
+        onClick={() => clickKind(['props'], !on.props, 'props', 'დგარი')}
       >
         <span className={`bolts-kind${on.props ? '' : ' off'}`}>
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

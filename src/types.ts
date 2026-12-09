@@ -63,6 +63,9 @@ export interface Material {
   supplier: string;
 }
 
+/** The worked-out rules that skip a fresh piece (Piece.fresh) - see lib/fresh.ts. */
+export type FreshGroup = 'rods' | 'walers' | 'cc';
+
 /** A placed instance on the drawing surface. */
 export interface Piece {
   id: string;
@@ -115,6 +118,19 @@ export interface Piece {
    * them; "nothing is added by itself, only from the ჭანჭიკები menu").
    */
   fresh?: true;
+  /**
+   * The rule groups this fresh piece has been let into by a ჭანჭიკები row
+   * click (the user, 2026-12-09: clicking a kind's row puts that kind down by
+   * its rules, right then). Only that group sees it; the full reset clears
+   * this together with `fresh`. See lib/fresh.ts.
+   */
+  settled?: FreshGroup[];
+  /**
+   * A ჭანჭიკი put down by its rule - by ავტომატურად თავიდან დასმა or a row
+   * click - not by hand. Absent on a ჭანჭიკი means it was put down by hand,
+   * and a row click asks before it overwrites one (the user, 2026-12-09).
+   */
+  byRule?: true;
   /**
    * How many this one mark stands for (the user, 2026-12-05: "drag 100 დგარი
    * into the project"): one symbol put anywhere, even hidden, and the lists
@@ -379,6 +395,9 @@ export type DialogState =
       confirmLabel: string;
       danger?: boolean;
       onConfirm: () => void;
+      /** a second way to go on, between cancel and confirm */
+      altLabel?: string;
+      onAlt?: () => void;
     }
   | null;
 
