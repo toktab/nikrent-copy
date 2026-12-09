@@ -1,4 +1,5 @@
 import type { Material, Piece } from '../types';
+import { isFreshFor } from './fresh';
 import { pieceBounds, type Rect } from './geometry';
 import { ruledEach, type EachLine } from './calcRules';
 
@@ -179,7 +180,7 @@ export function cornerConnectorSpots(pieces: Piece[], byId: Map<string, Material
   const boxes: Box[] = [];
   for (const p of pieces) {
     // Put down since the last reset: no corner connector by itself (Piece.fresh).
-    if (p.fresh) continue;
+    if (isFreshFor(p, 'cc')) continue;
     const m = byId.get(p.materialId);
     if (!m || (m.category !== 'panel' && m.category !== 'filler') || !isUpright(p)) continue;
     boxes.push({ p, m, r: pieceBounds(p, m), z: Math.round(p.z ?? 0) });

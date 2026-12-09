@@ -28,6 +28,7 @@ import { alignPieces, gridAnchor } from '../lib/gridAlign';
 import { EVERY_KIND, KIND_KEYS, normalizeKindsOn, type KindKey, type KindsOn } from '../lib/boltKinds';
 import { sanitizeMaterial, type ParsedLayout } from '../lib/catalogFile';
 import { columnTypeId, freshTemplateInstances } from '../lib/templates';
+import { freshGroupOf, settleFor } from '../lib/fresh';
 import {
   clampZoom,
   computeEdgeSnap,
@@ -77,6 +78,7 @@ import {
   fittingStack,
   isFitting,
   isLatch,
+  isPieceOfKind,
   isRod,
   latchMaterial,
   latchStack,
@@ -189,6 +191,13 @@ const DRAG_THRESHOLD_PX = 3;
  * without touching it; twelve pixels leaves plenty of room to mean it.
  */
 const EDGE_SNAP_PX = 12;
+
+/** The pieces a rule just put down, tagged as the rule's (Piece.byRule) - not by hand. */
+function byRuleAdded(r: { pieces: Piece[]; added: string[] }): Piece[] {
+  if (!r.added.length) return r.pieces;
+  const added = new Set(r.added);
+  return r.pieces.map((p) => (added.has(p.id) ? { ...p, byRule: true as const } : p));
+}
 
 /** True while "ავტომატურად თავიდან დასმა" commits - its pieces are not fresh (Piece.fresh). */
 let boltingNow = false;
@@ -875,7 +884,11 @@ export interface EditorState {
    * Switch one ჭანჭიკი kind wholly on or off on the open drawing - counted and
    * drawn, or neither (lib/boltKinds.ts). Off takes away what of it was placed.
    */
-  setKindOn: (kind: KindKey, on: boolean) => void;
+  /**
+   * A ჭანჭიკები row: on puts the kind down by its rules now, off takes it away.
+   * `keepHand` keeps the pieces of it put down by hand (Piece.byRule absent).
+   */
+  setKindOn: (kind: KindKey, on: boolean, opts?: { keepHand?: boolean }) => void;
   /** switch simple mode; switching it on also brings the view back to the plan */
   setSimpleMode: (on: boolean) => void;
   setFillDefaults: (defaults: { height: number; includeCorners: boolean }) => void;
@@ -2856,7 +2869,7 @@ export const useEditorStore = create<EditorState>()(
             // Connectors, ნიანგი and ბაყაყი are pieces already (or not there
             // yet), and the სამაგრი is only placed by hand: only marks are made real.
             if ('bolts' in target && !['connectors', 'crocodiles', 'frogs', 'holders', 'props'].includes(target.bolts)) {
-              pieces = materializeBolts(s.pieces, byId, s.materials, target.bolts, uid).pieces;
+              pieces = byRuleAdded(materializeBolts(s.pieces, byId, s.materials, target.bolts, uid));
             }
             const picked = pieces.filter((p) => {
               const m = byId.get(p.materialId);
@@ -2914,18 +2927,18 @@ export const useEditorStore = create<EditorState>()(
             const byId = new Map(s.materials.map((m) => [m.id, m]));
             // Everything on the drawing is worked out from now on - nothing is fresh.
             const settled = s.pieces.map((p) => {
-              if (!p.fresh) return p;
-              const { fresh: _f, ...rest } = p;
+              if (!p.fresh && !p.settled) return p;
+              const { fresh: _f, settled: _s, ...rest } = p;
               return rest;
             });
             let pieces = resetBolts(settled, byId, chosen);
             // Connectors are never there by themselves: this is what puts them
             // on the joints the rule names - see `connectorCount`.
-            if (chosen.connectors) pieces = materializeBolts(pieces, byId, s.materials, 'connectors', uid).pieces;
+            if (chosen.connectors) pieces = byRuleAdded(materializeBolts(pieces, byId, s.materials, 'connectors', uid));
             // ...and the ნიანგი and ბაყაყი on the places theirs names.
-            if (chosen.crocodiles) pieces = materializeBolts(pieces, byId, s.materials, 'crocodiles', uid, s.sketch).pieces;
-            if (chosen.frogs) pieces = materializeBolts(pieces, byId, s.materials, 'frogs', uid, s.sketch).pieces;
-            if (chosen.props) pieces = materializeBolts(pieces, byId, s.materials, 'props', uid, s.sketch).pieces;
+            if (chosen.crocodiles) pieces = byRuleAdded(materializeBolts(pieces, byId, s.materials, 'crocodiles', uid, s.sketch));
+            if (chosen.frogs) pieces = byRuleAdded(materializeBolts(pieces, byId, s.materials, 'frogs', uid, s.sketch));
+            if (chosen.props) pieces = byRuleAdded(materializeBolts(pieces, byId, s.materials, 'props', uid, s.sketch));
             const left = new Set(pieces.map((p) => p.id));
             return { pieces, selectedIds: s.selectedIds.filter((id) => left.has(id)) };
           });
@@ -2959,39 +2972,64 @@ export const useEditorStore = create<EditorState>()(
             showBolts: true,
           }));
         },
-        setKindOn: (kind, on) => {
-          // Off takes away what of the kind stands on the drawing (undoable);
-          // on puts the connectors back, the one kind that is placed, not worked out.
-          if (
+        setKindOn: (kind, on, opts) => {
+          // A row click is the kind's own reset (the user, 2026-12-09): on puts
+          // the kind down by its rules right then, off takes away what of it
+          // stands on the drawing. Both undoable, both one step.
+          const keepHand = !!opts?.keepHand;
+          const group = freshGroupOf(kind);
+          const placed =
             kind === 'connectors' ||
             kind === 'rods' ||
             kind === 'nuts' ||
             kind === 'latches' ||
             kind === 'crocodiles' ||
             kind === 'frogs' ||
-            kind === 'props'
-          ) {
-            const only = {
-              connectors: false,
-              rods: false,
-              nuts: false,
-              latches: false,
-              holders: false,
-              crocodiles: false,
-              frogs: false,
-              props: false,
-              [kind]: true,
-            };
-            commit((s) => {
-              const byId = new Map(s.materials.map((m) => [m.id, m]));
-              let pieces = on ? s.pieces : resetBolts(s.pieces, byId, only);
-              if (on && (kind === 'connectors' || kind === 'crocodiles' || kind === 'frogs' || kind === 'props')) {
-                pieces = materializeBolts(pieces, byId, s.materials, kind, uid, s.sketch).pieces;
-              }
-              if (pieces === s.pieces) return {};
-              const left = new Set(pieces.map((p) => p.id));
-              return { pieces, selectedIds: s.selectedIds.filter((id) => left.has(id)) };
-            });
+            kind === 'props';
+          if (placed || (on && group)) {
+            boltingNow = true;
+            try {
+              commit((s) => {
+                const byId = new Map(s.materials.map((m) => [m.id, m]));
+                let pieces = s.pieces;
+                // Its rule now sees what was put down since the last reset -
+                // that kind only (Piece.settled).
+                if (on && group) pieces = settleFor(pieces, group);
+                if (placed) {
+                  const only = {
+                    connectors: false,
+                    rods: false,
+                    nuts: false,
+                    latches: false,
+                    holders: false,
+                    crocodiles: false,
+                    frogs: false,
+                    props: false,
+                    [kind]: true,
+                  };
+                  if (!on || !keepHand) {
+                    // Off, or on and overwrite: everything of the kind goes,
+                    // hand-placed included, and the rule starts clean.
+                    pieces = resetBolts(pieces, byId, only);
+                  } else {
+                    // On, keeping what was put by hand: only the rule's own go.
+                    pieces = pieces.filter((p) => {
+                      if (!p.byRule) return true;
+                      const m = byId.get(p.materialId);
+                      return !m || !isPieceOfKind(m, kind);
+                    });
+                  }
+                  if (on && (kind === 'connectors' || kind === 'crocodiles' || kind === 'frogs' || kind === 'props')) {
+                    pieces = byRuleAdded(materializeBolts(pieces, byId, s.materials, kind, uid, s.sketch));
+                  }
+                }
+                if (pieces === s.pieces) return {};
+                const left = new Set(pieces.map((p) => p.id));
+                return { pieces, selectedIds: s.selectedIds.filter((id) => left.has(id)) };
+              });
+            } finally {
+              boltingNow = false;
+            }
           }
           set((s) => ({
             documents: s.documents.map((d) =>
