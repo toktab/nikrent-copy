@@ -1,3 +1,4 @@
+import { addCounted } from './postKits';
 import type { DrawingDoc, DrawingStatus, Material, Piece, StockByWarehouse, Warehouse } from '../types';
 
 /** Every catalog starts with one store; multi-warehouse is opt-in. */
@@ -79,7 +80,8 @@ export const STATUS_ORDER: DrawingStatus[] = ['active', 'unimportant', 'finished
 /** Pieces per material in one drawing. */
 export function countPieces(pieces: Piece[]): Map<string, number> {
   const out = new Map<string, number>();
-  for (const p of pieces) out.set(p.materialId, (out.get(p.materialId) ?? 0) + 1);
+  // A დგარი kit reserves its parts (POST_KIT_PARTS).
+  for (const p of pieces) addCounted(out, p.materialId, 1);
   return out;
 }
 

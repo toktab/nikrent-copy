@@ -1,3 +1,4 @@
+import { addCounted } from './postKits';
 import { jsPDF } from 'jspdf';
 import { createElement, type ReactElement } from 'react';
 import { pieceQty } from './geometry';
@@ -541,7 +542,8 @@ function legendEntries(
     // listed here as well, the hand-placed 40 სმ heads showed twice - once as
     // "3" marks and once as the worked-out "15" (the user's picture, 2026-12-05).
     if ((boltKindOf(material) || isCountedPart(material)) && material.category !== 'post') continue;
-    counts.set(material.id, (counts.get(material.id) ?? 0) + pieceQty(piece));
+    // A დგარი kit is listed as its parts (POST_KIT_PARTS), as if put down one by one.
+    addCounted(counts, material.id, pieceQty(piece), (id) => byId.has(id));
   }
   const used = [...counts.keys()]
     .map((id) => byId.get(id))

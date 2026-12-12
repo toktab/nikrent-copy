@@ -1,3 +1,4 @@
+import { addCounted } from '../lib/postKits';
 import { useMemo, useState } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
 import { buildBom } from '../lib/bom';
@@ -34,7 +35,8 @@ export function DrawingInfoDialog() {
   // How many marks the plan shows for each, where that is fewer - said beside the real count.
   const marks = useMemo(() => {
     const n = new Map<string, number>();
-    for (const p of pieces) n.set(p.materialId, (n.get(p.materialId) ?? 0) + 1);
+    // A დგარი kit is a mark for each of its parts.
+    for (const p of pieces) addCounted(n, p.materialId, 1);
     return n;
   }, [pieces]);
   const rows = bom.groups.flatMap((g) =>
