@@ -20,7 +20,7 @@ export function isPost(m: Material): boolean {
 
 export { POST_KIT_PARTS, addCounted } from './postKits';
 
-/** The full kit: two props one on the other, drawn as two. */
+/** დგარი სრული kit - drawn like the 200 one, in orange. */
 export function isTwoStagePost(m: Material): boolean {
   return m.id === 'post-kit-full';
 }

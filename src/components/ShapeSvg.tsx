@@ -347,40 +347,24 @@ function PostShape({ m, stroke, strokeWidth }: { m: Material; stroke: string; st
   const sw = Math.max(Math.min(strokeWidth, pw / 8), Math.min(pw, ph) * 0.02);
   const steel = '#4a525c';
   // Blue, the user's choice (2026-11-07).
-  const blue = '#2f7de1';
-  const dark = '#163f78';
+  // დგარი სრული kit looks like the 200 one, in orange so it stands apart
+  // (the user, 2026-12-12).
+  const full = isTwoStagePost(m);
+  const blue = full ? '#f08a24' : '#2f7de1';
+  const dark = full ? '#8a4a0c' : '#163f78';
   // The თავი is the big light block at the top, so the top reads at once.
   const head = Math.min(12, ph / 5);
   const foot = Math.min(5, ph / 6);
   const tube = pw * 0.34;
   const inner = tube * 0.62;
-  // The full kit is two props one on the other (the user's picture,
-  // 2026-12-12): the top one ends on a ძირი half way down, the second tube
-  // carries on from it to the foot.
-  const two = isTwoStagePost(m);
-  const mid = ph * 0.47;
-  const joint = two ? mid * 0.5 : ph * 0.5;
+  const joint = ph * 0.5;
   const cx = pw / 2;
   return (
     <>
       {/* faint footprint, so the drag / hit area stays obvious */}
       <rect x={0} y={0} width={pw} height={ph} fill={blue} opacity={0.08} />
       {/* the inner tube, from the joint to the foot */}
-      {two && (
-        <>
-          {/* the lower prop, from the middle ძირი to the foot */}
-          <rect x={cx - inner / 2} y={mid} width={inner} height={ph - foot - mid} fill={blue} stroke={dark} strokeWidth={sw} />
-          <rect x={cx - tube / 2} y={mid + foot} width={tube} height={(ph - mid) * 0.18} rx={tube / 4} fill={blue} stroke={dark} strokeWidth={sw} />
-          <path
-            d={`M ${cx + tube / 2} ${mid + foot + 2} H ${cx + tube / 2 + pw * 0.28} V ${mid + foot + (ph - mid) * 0.18 - 2} H ${cx + tube / 2}`}
-            fill="none"
-            stroke={dark}
-            strokeWidth={sw * 2.2}
-            strokeLinejoin="round"
-          />
-        </>
-      )}
-      <rect x={cx - inner / 2} y={joint} width={inner} height={(two ? mid : ph - foot) - joint} fill={blue} stroke={dark} strokeWidth={sw} />
+      <rect x={cx - inner / 2} y={joint} width={inner} height={ph - foot - joint} fill={blue} stroke={dark} strokeWidth={sw} />
       {/* the outer tube, from the head to the joint */}
       <rect x={cx - tube / 2} y={head * 0.85} width={tube} height={joint - head * 0.85} rx={tube / 4} fill={blue} stroke={dark} strokeWidth={sw} />
       {/* the turning handle: a loop off the side of the tube, at the joint */}
@@ -402,14 +386,6 @@ function PostShape({ m, stroke, strokeWidth }: { m: Material; stroke: string; st
       <line x1={pw * 1.02} y1={head * 0.3} x2={pw * 1.02} y2={head * 0.6} stroke="#7d8790" strokeWidth={sw * 2} strokeLinecap="round" />
       <circle cx={cx} cy={head * 0.85} r={tube * 0.62} fill="#f4f6f8" stroke="#7d8790" strokeWidth={sw} />
       <circle cx={cx} cy={head * 0.85} r={tube * 0.24} fill="#9aa3ac" />
-      {two && (
-        <>
-          {/* the ძირი between the two props */}
-          <rect x={0} y={mid - foot / 2} width={pw} height={foot} rx={0.8} fill={steel} stroke={stroke} strokeWidth={sw} />
-          <circle cx={pw * 0.24} cy={mid} r={Math.min(foot, pw) * 0.16} fill="#15181c" />
-          <circle cx={pw * 0.76} cy={mid} r={Math.min(foot, pw) * 0.16} fill="#15181c" />
-        </>
-      )}
       {/* the foot plate on the ground, with its two anchor holes */}
       <rect x={0} y={ph - foot} width={pw} height={foot} rx={0.8} fill={steel} stroke={stroke} strokeWidth={sw} />
       <circle cx={pw * 0.24} cy={ph - foot / 2} r={Math.min(foot, pw) * 0.16} fill="#15181c" />
