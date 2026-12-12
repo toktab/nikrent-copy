@@ -78,6 +78,8 @@ export function Header() {
   const showOverlaps = useEditorStore((s) => s.showOverlaps);
   const showGaps = useEditorStore((s) => s.showGaps);
   const tool = useEditorStore((s) => s.tool);
+  const inspectorOpen = useEditorStore((s) => s.inspectorOpen);
+  const inspectorTab = useEditorStore((s) => s.inspectorTab);
   const showSketch = useEditorStore((s) => s.showSketch);
   const viewMode = useEditorStore((s) => s.viewMode);
   const surfaceView = useEditorStore((s) => s.surfaceView);
@@ -822,6 +824,31 @@ export function Header() {
             ))}
           </span>
         )}
+
+        {/* კუთხეები - after ხაზვა, the corners filled one at a time (the user,
+            2026-12-12): opens its tab; a click on a corner of a line picks it. */}
+        <Tooltip
+          label="კუთხეები - კუთხის შევსება"
+          reason="დააწკაპუნე ხაზის კუთხეზე - მარჯვენა პანელში შემოგთავაზებს მის შევსებას (გარე ან შიდა)"
+        >
+          <button
+            className={`btn${inspectorOpen && inspectorTab === 'corners' ? ' engaged' : ''}`}
+            onClick={() => {
+              const s = useEditorStore.getState();
+              if (s.inspectorOpen && s.inspectorTab === 'corners') {
+                s.setInspectorTab('recommend');
+                return;
+              }
+              if (s.tool !== 'select') s.setTool('select');
+              s.setInspectorOpen(true);
+              s.setInspectorTab('corners');
+            }}
+            disabled={viewMode === '3d' || surfaceView !== 'plan'}
+            aria-pressed={inspectorOpen && inspectorTab === 'corners'}
+          >
+            <Icon name="fit" /> <span className="btn-label">კუთხეები</span>
+          </button>
+        </Tooltip>
 
         {/* Measuring sits beside drawing because it is the same kind of act:
             setting a line out against what is already there. */}

@@ -180,7 +180,7 @@ export function buildBom(
     let shortages = 0;
 
     for (const m of materials) {
-      if (m.category !== category) continue;
+      if (bomGroupOf(m) !== category) continue;
       const counted = real && isCountedPart(m) ? (real.get(m.id) ?? 0) : (used.get(m.id) ?? 0);
       const set = overrides[m.id];
       const count = typeof set === 'number' && Number.isFinite(set) && set >= 0 ? set : counted;
@@ -252,6 +252,18 @@ export function buildBom(
   };
 }
 
+/**
+ * The list group a part goes in. Every ჭანჭიკი - the old აქსესუარები, the
+ * tie rods, the counted parts, the კუთხის კონექტორები wherever a catalog
+ * filed them - is one ჭანჭიკები group (the user, 2026-12-12).
+ */
+export function bomGroupOf(m: Material): Material['category'] {
+  // The walers keep their own group - ვოლერები / სამაგრები.
+  if (m.category === 'waler') return 'waler';
+  if (m.category === 'acc' || m.category === 'rod' || isCountedPart(m) || m.name.includes('კონექტორ')) return 'acc';
+  return m.category;
+}
+
 /** Used-count per material id — handy for the palette and inventory panels. */
 export function usageByMaterial(pieces: Piece[]): Map<string, number> {
   const map = new Map<string, number>();
@@ -261,6 +273,8 @@ export function usageByMaterial(pieces: Piece[]): Map<string, number> {
 
 /** "45 × 300" — plain size for tables (the column header carries the unit). */
 export function sizeLabel(m: Material): string {
+  // A waler or a rod is a length: "300", not "300 × 12" (the user, 2026-12-12).
+  if (m.category === 'waler' || isLinear(m)) return `${lengthCm(m)}`;
   return `${m.w} × ${m.h}`;
 }
 

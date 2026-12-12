@@ -27,7 +27,7 @@ export function isFace(m: Material | undefined): boolean {
 
 /** The 40 სმ heads, wherever a catalog files them. */
 function isHalfOrFull40(m: Material): boolean {
-  return m.id === 'corner-connector-40' || m.id === 'rod-40-half-head' || (/40\s?სმ/.test(m.name) && m.name.includes('კონექტორ'));
+  return m.id === 'corner-connector-40' || m.id === 'rod-40-half-head' || (/(20|40)\s?სმ/.test(m.name) && m.name.includes('კონექტორ'));
 }
 
 /**

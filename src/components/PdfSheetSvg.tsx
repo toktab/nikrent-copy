@@ -231,7 +231,7 @@ function Drawing({ d }: { d: SheetDrawing }) {
           r={d.discR(c.kind)}
           px={rPx}
           kind={c.kind === 'innerConnectors' ? 'corner' : 'tee'}
-          label={c.kind === 'halfHead' || c.kind === 'fullHead' ? '40' : '25'}
+          label={c.kind === 'halfHead' ? '40' : c.kind === 'fullHead' ? '20' : '25'}
           head={c.kind === 'halfHead' ? 'half' : c.kind === 'fullHead' ? 'full' : 'none'}
         />
       ))}
@@ -320,7 +320,7 @@ function Icon({ icon, box }: PlacedIcon) {
           px={1.3 * CONNECTOR_PX_SHARE}
           kind={icon.kind}
           head={icon.head}
-          label={icon.head && icon.head !== 'none' ? '40' : '25'}
+          label={icon.head === 'full' ? '20' : icon.head === 'half' ? '40' : '25'}
         />
       );
     case 'rod':

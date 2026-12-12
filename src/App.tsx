@@ -21,7 +21,7 @@ import { DocumentsDialog } from './components/DocumentsDialog';
 import { ColumnWizardDialog } from './components/ColumnWizardDialog';
 import { WallWizardDialog } from './components/WallWizardDialog';
 import { SketchFillDialog } from './components/SketchFillDialog';
-import { TemplatesDialog } from './components/TemplatesDialog';
+import { TemplateEditBar, TemplatesDialog } from './components/TemplatesDialog';
 import { WarehousesDialog } from './components/WarehousesDialog';
 import { TitleBlockDialog } from './components/TitleBlockDialog';
 import { UsersDialog } from './components/UsersDialog';
@@ -134,6 +134,7 @@ export default function App() {
       <Header />
       <SyncBanner />
       <OfflineBanner />
+      <TemplateEditBar />
 
       <div className="body">
         {paletteOpen ? (

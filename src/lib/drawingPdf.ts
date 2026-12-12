@@ -1,10 +1,11 @@
 import { jsPDF } from 'jspdf';
 import { createElement, type ReactElement } from 'react';
 import { pieceQty } from './geometry';
+import { faceRuns, runLetters, type FaceRun } from './pdfRuns';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { DrawingDoc, Material, MeasureLine, Piece, SketchPath } from '../types';
-import { contentBounds, isConnector, isLinear, pieceBounds, planH, planW, type Rect } from './geometry';
+import { contentBounds, isConnector, isLinear, lengthCm, pieceBounds, planH, planW, type Rect } from './geometry';
 import { drawingSizeLabel, type Bom } from './bom';
 import type { PriceSummary } from './prices';
 import { legLength, segments } from './sketch';
@@ -22,7 +23,7 @@ import { stampedName } from './files';
 import { CONNECTORS_PER_JOINT, connectorsAtCorners, LATCH_LEN_CM, pieceCentre } from './bolts';
 import { boltKindOf, boltTotals, markedRodLength, planMarks, type BoltKindName } from './boltMarks';
 import { CATEGORY_ORDER } from '../data/categories';
-import { soloPanels, placedWalers, WALER_LOCK_NAME, WALER_ROD_NAME, walerTotals } from './walers';
+import { soloPanels, placedWalers, WALER_LOCK_NAME, WALER_ROD_NAME, walerSizes, walerTotals } from './walers';
 import { cornerConnectorBars, walerBars, type CornerConnectorBar, type WalerBar } from './workedMarks';
 import { normalizeKindsOn } from './boltKinds';
 import { findCornerRods, fullHeadTotals } from './bolts';
@@ -270,8 +271,15 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
     if (withMeasures) {
       for (const b of measureBoxes(ctx, doc.measures ?? [], tx, ty, mm, vis.measure)) labels.block(b);
     }
+    const runsMode = sizes.sizeMode === 'runs';
     const labelled = content.pieces.filter(
-      ({ material }) => !boltKindOf(material) && vis[lengthKindOf(material)],
+      ({ material }) =>
+        !boltKindOf(material) &&
+        // Walers are written by the ვოლერის ზომა choice below, not here.
+        material.category !== 'waler' &&
+        vis[lengthKindOf(material)] &&
+        // In the stretches' mode a panel or filler carries no size of its own.
+        !(runsMode && (material.category === 'panel' || material.category === 'filler')),
     );
     // A stacked course is the same box in plan: one label for the stack.
     const seen = new Set<string>();
@@ -298,6 +306,43 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
           letters.set(t, letter);
           letterKey.push({ letter, text: `${t} - ${v.name}`, count: v.n });
         });
+    }
+    // A waler's size on the plan, beside it, when asked (2026-12-12): "300".
+    if (sizes.walerSizes === 'plan') {
+      const walerLabels = new LabelPlacer(mm, (m) => `${lengthCm(m)}`);
+      for (const { piece, material } of content.pieces) {
+        if (material.category === 'waler') walerLabels.beside(ctx, piece, material, tx, ty);
+      }
+      walerLabels.draw(ctx);
+      // ...and a worked-out one by the length of its beam.
+      for (const w of content.marks.walers) {
+        ctx.save();
+        ctx.font = font(mm(2.4), 700);
+        ctx.fillStyle = '#1d5fa8';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${Math.round(Math.max(w.rect.w, w.rect.h))}`, tx(w.rect.x + w.rect.w / 2), ty(w.rect.y + w.rect.h / 2) - mm(3));
+        ctx.restore();
+      }
+    }
+    if (runsMode && vis.wall) {
+      // The architect's stretches (lib/pdfRuns.ts): a letter on each, the key
+      // in the top right corner of the sheet and on the letters' page.
+      // One course in plan: a stacked one is the same stretch.
+      const stack = new Set<string>();
+      const runs = faceRuns(
+        content.pieces.filter(({ piece, material }) => {
+          const b = pieceBounds(piece, material);
+          const k = `${material.id}:${Math.round(b.x)}:${Math.round(b.y)}:${Math.round(b.w)}`;
+          if (stack.has(k)) return false;
+          stack.add(k);
+          return true;
+        }),
+      );
+      const { letterOf, key } = runLetters(runs);
+      for (const r of runs) drawRunLetter(ctx, r, letterOf.get(r)!, tx, ty, mm);
+      letterKey.push(...key);
+      drawRunKeyCorner(ctx, key, paper, mm);
     }
     if (sizes.sizeMode === 'beside') {
       for (const { piece, material } of todo) labels.beside(ctx, piece, material, tx, ty);
@@ -374,9 +419,13 @@ function sheetContent(
     return { pieces: [], formwork: null, atCorners: new Set(), marks: NO_MARKS, markRects: [], markBounds: null };
   }
   const kindOn = (k: BoltKindName | null) => k === null || vis[k];
+  const pdfHidden = new Set(doc.info?.pdfHidden ?? []);
   const pieces: SheetContent['pieces'] = [];
   for (const piece of doc.pieces) {
     const material = byId.get(piece.materialId);
+    // Hidden on its own (Piece.hidden), or for this drawing's PDF
+    // (DrawingInfo.pdfHidden, the export's ობიექტები window): counted, not drawn.
+    if (piece.hidden || pdfHidden.has(piece.materialId)) continue;
     if (material && kindOn(boltKindOf(material))) pieces.push({ piece, material });
   }
   const formwork = contentBounds(
@@ -560,9 +609,14 @@ function legendEntries(
     // The worked-out ვოლერები - behind every panel with nothing facing it.
     // Worked out only with the kind on; the ones put down by hand always (2026-12-05).
     const on = normalizeKindsOn(doc.info?.bolts);
-    const walers = walerTotals(on.walers ? soloPanels(doc.pieces, byId) : [], placedWalers(doc.pieces, byId));
+    const solo = on.walers ? soloPanels(doc.pieces, byId) : [];
+    const walers = walerTotals(solo, placedWalers(doc.pieces, byId));
     if (vis.walers && walers.walers > 0) {
-      out.push({ sample: 'ვოლ.', label: 'ვოლერი', note: '300-ზე 3, 150 / 90-ზე 2 - ცალმხრივ პანელზე', count: pcs(walers.walers) });
+      // One row per size, its size written (the user, 2026-12-12: "walers
+      // don't show their size").
+      for (const s of walerSizes(solo, placedWalers(doc.pieces, byId), byId.values())) {
+        out.push({ sample: `${lengthCm(s.material)}`, label: `ვოლერი ${lengthCm(s.material)}`, note: '300-ზე 3, 150 / 90-ზე 2 - ცალმხრივ პანელზე', count: pcs(s.count) });
+      }
 
       out.push({ sample: 'ჩას.', label: WALER_LOCK_NAME, note: 'თითო შტირზე', count: pcs(walers.locks) });
     }
@@ -1427,7 +1481,15 @@ function drawLetterKey(
   ctx.fillText('ზომების აღნიშვნები', mm(MARGIN_MM + 2), mm(top + 6));
   ctx.font = font(mm(2.6), 400);
   ctx.fillStyle = MUTED;
-  ctx.fillText('ნახაზზე ელემენტის შიგნით ასოა - აქ წერია რომელ ზომას ნიშნავს (სიმაღლე × სიგანე, სმ).', mm(MARGIN_MM + 2), mm(top + 13));
+  // The stretches' letters are small (a, b); the sizes' capitals (A, B).
+  const runs = key.length > 0 && key[0].letter === key[0].letter.toLowerCase();
+  ctx.fillText(
+    runs
+      ? 'ნახაზზე მონაკვეთზე ასოა: რამდენჯერ x ასო = მონაკვეთის სიგრძე (მ) = სიგანე (სმ) x რამდენი.'
+      : 'ნახაზზე ელემენტის შიგნით ასოა - აქ წერია რომელ ზომას ნიშნავს (სიმაღლე × სიგანე, სმ).',
+    mm(MARGIN_MM + 2),
+    mm(top + 13),
+  );
   const { cols, perCol } = letterColumns(key);
   const colW = (paper.w - MARGIN_MM * 2) / cols;
   key.forEach((k, i) => {
@@ -1449,7 +1511,7 @@ function drawLetterKey(
     ctx.font = font(mm(3), 400);
     ctx.fillStyle = MUTED;
     ctx.textAlign = 'right';
-    ctx.fillText(`${k.count} ც.`, mm(x + colW - 6), mm(y));
+    ctx.fillText(runs ? `${k.count}-ჯერ` : `${k.count} ც.`, mm(x + colW - 6), mm(y));
     ctx.textAlign = 'left';
   });
   return top + letterKeyHeight(key) - LETTER_ROW_MM / 2;
@@ -1466,4 +1528,65 @@ function letterPage(
   const bottom = drawLetterKey(ctx, key, paper, mm, MARGIN_MM);
   pageBorder(ctx, paper, mm);
   return { dataUrl: canvas.toDataURL('image/png'), bottom };
+}
+
+/** A stretch's letter, in the middle of it, on a white tab so it reads over the panels. */
+function drawRunLetter(
+  ctx: CanvasRenderingContext2D,
+  run: FaceRun,
+  letter: string,
+  tx: (v: number) => number,
+  ty: (v: number) => number,
+  mm: (v: number) => number,
+): void {
+  const cx = tx(run.box.x + run.box.w / 2);
+  const cy = ty(run.box.y + run.box.h / 2);
+  ctx.save();
+  ctx.font = `italic ${font(mm(3.2), 700)}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(letter).width + mm(2);
+  const h = mm(4.2);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = mm(0.25);
+  ctx.beginPath();
+  ctx.rect(cx - w / 2, cy - h / 2, w, h);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.fillText(letter, cx, cy + mm(0.1));
+  ctx.restore();
+}
+
+/**
+ * The stretches' key in the top right corner of the sheet, as the architect
+ * writes it: "4 x a = 2.1 = 30 x 1 + 90 x 1", one line each.
+ */
+function drawRunKeyCorner(
+  ctx: CanvasRenderingContext2D,
+  key: SheetResult['letterKey'],
+  paper: { w: number; h: number },
+  mm: (v: number) => number,
+): void {
+  if (!key.length) return;
+  const rowH = 4.6;
+  const lines = key.map((k) => `${k.count} x ${k.letter} = ${k.text}`);
+  ctx.save();
+  ctx.font = font(mm(2.8), 600);
+  const textW = Math.max(...lines.map((l) => ctx.measureText(l).width)) / mm(1);
+  const w = textW + 6;
+  const h = lines.length * rowH + 4;
+  const right = paper.w - MARGIN_MM - 1;
+  const top = MARGIN_MM + 1;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = mm(0.3);
+  ctx.fillRect(mm(right - w), mm(top), mm(w), mm(h));
+  ctx.strokeRect(mm(right - w), mm(top), mm(w), mm(h));
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, mm(right - w + 3), mm(top + 2 + rowH * (i + 0.5))));
+  ctx.restore();
 }

@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { boltInfoOf } from '../lib/boltInfo';
 import { pieceQty } from '../lib/geometry';
+import { boltGroups } from '../lib/boltMarks';
+import { AUTO_KINDS } from '../lib/boltKinds';
+import { fullHeadTotals, rodSizes } from '../lib/bolts';
+import { cornerConnectorSpots, cornerConnectorTotals, FULL_HEAD_NAME, HALF_HEAD_NAME, smallNutTotals, SMALL_NUT_NAME } from '../lib/cornerConnectors';
 import { Menu, MenuItem, MenuLabel, MenuSep } from './Menu';
 import { Icon } from './Icon';
 
@@ -39,8 +43,33 @@ export function SearchButton() {
       had.qty += pieceQty(p);
       by.set(m.id, had);
     }
+    // The worked-out ones too (the user, 2026-12-12: "the შტირი wasn't there") -
+    // rods, nuts and the rest are marks, not pieces, and were never listed.
+    // Lit by kind ('kind:rods'): the layers draw them whatever the eye says.
+    const places = (groups: Array<{ places: number }>) => groups.reduce((n, g) => n + g.places, 0);
+    const worked = (id: string, name: string, marks: number) => {
+      if (marks > 0) by.set(id, { id, name, marks, qty: marks, bolt: true });
+    };
+    const g = boltGroups(pieces, byId, AUTO_KINDS);
+    const rodNames = rodSizes(pieces, byId, materials).map((s) => s.material.name);
+    worked('kind:rods', `შტირი${rodNames.length ? ` - ${rodNames.join(', ')}` : ''}`, places(g.rods));
+    worked('kind:nuts', 'ქანჩი + დისკო', places(g.nuts));
+    worked('kind:latches', 'ჩამკეტი fix', places(g.latches));
+    worked('kind:connectors', 'კონექტორი 25 სმ (T-შეერთება)', places(g.connectors));
+    const spots = cornerConnectorSpots(pieces, byId);
+    const cc = cornerConnectorTotals(spots);
+    worked('kind:cornerConnectors', 'კონექტორი 25 სმ - კუთხეში', places(cc.groups) + places(cc.innerGroups));
+    worked('kind:halfHead', HALF_HEAD_NAME, places(cc.halfGroups));
+    worked('kind:fullHead', FULL_HEAD_NAME, places(fullHeadTotals(pieces, byId, { fullHead: true, walers: false }).groups));
+    worked('kind:smallNuts', SMALL_NUT_NAME, places(smallNutTotals(spots, pieces, byId).groups));
     const all = [...by.values()].sort((a, b) => b.marks - a.marks);
     return { bolts: all.filter((k) => k.bolt), parts: all.filter((k) => !k.bolt) };
+  }, [pieces, materials]);
+  // Everything in the catalog that is not on the drawing, so a search never
+  // comes up empty for a part that exists - shown, not lit.
+  const absent = useMemo(() => {
+    const on = new Set(pieces.map((p) => p.materialId));
+    return materials.filter((m) => !on.has(m.id)).map((m) => ({ id: m.id, name: m.name }));
   }, [pieces, materials]);
 
   const q = query.trim().toLowerCase();
@@ -120,6 +149,17 @@ export function SearchButton() {
             )}
             {!bolts.length && !parts.length && (
               <div className="replace-hint">{pieces.length ? 'ასეთი ნაწილი ნახაზზე არ არის' : 'ნახაზზე ჯერ არაფერი დგას'}</div>
+            )}
+            {q && absent.filter(match).length > 0 && (
+              <>
+                <MenuSep />
+                <MenuLabel>კატალოგში - ამ ნახაზზე არ დგას</MenuLabel>
+                {absent.filter(match).map((k) => (
+                  <MenuItem key={k.id} disabled title="ნახაზზე ჯერ არ არის">
+                    {k.name}
+                  </MenuItem>
+                ))}
+              </>
             )}
             {gone.length > 0 && !q && (
               <div className="replace-hint">{gone.length} ჩართული ნაწილი ნახაზზე აღარ დგას</div>

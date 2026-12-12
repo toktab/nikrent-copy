@@ -503,7 +503,10 @@ export function resetBolts(
     .map((p) => {
       if (!p.boltsOff) return p;
       const keep = p.boltsOff.filter((k) =>
-        k === 'waler'
+        // A deleted automatic piece's place (lib/autoBolts.ts) stays empty.
+        k.startsWith('gone:')
+          ? true
+          : k === 'waler'
           ? !kinds.walers
           : k.startsWith('cc:')
             ? !(kinds.cornerConnectors || kinds.halfHead || kinds.innerConnectors)
@@ -569,6 +572,11 @@ export interface Rod {
   placed?: boolean;
   /** the concrete between the two faces, cm - what decides the rod's length */
   wall?: number;
+  /**
+   * A panel at the joint carries walers: they stand about 8 cm off the face,
+   * so the rod takes the next size up (the user, 2026-12-12).
+   */
+  walered?: boolean;
   /** the two panels on one face whose joint it goes through - its key */
   a: string;
   b: string;
@@ -719,7 +727,7 @@ export function findCornerRods(pieces: Piece[], byId: Map<string, Material>, all
 }
 
 /**
- * Every კონექტორი 40 სმ მთლიანი თავით the drawing needs, wherever it goes (the
+ * Every კონექტორი 20 სმ მთლიანი თავით the drawing needs, wherever it goes (the
  * user, 2026-11-08: the ვოლერის შტირი 40 სმ is the same part): at inside
  * corner leg ends (`findCornerRods`, with the fullHead kind on) and two on
  * every ვოლერი (with the walers on). One total, so nothing is counted twice;
@@ -810,6 +818,31 @@ function allRods(pieces: Piece[], byId: Map<string, Material>, all: boolean): Ro
   });
 
   const byPiece = new Map(pieces.map((p) => [p.id, p]));
+  // The panels with a waler on their back - a rod through one of them is
+  // longer. Walers are put down by hand, so it is the waler pieces that say.
+  const walerBoxes = pieces.flatMap((p) => {
+    const m = byId.get(p.materialId);
+    return m?.category === 'waler' ? [pieceBounds(p, m)] : [];
+  });
+  const WALER_REACH = 8;
+  const walered = new Set(
+    walerBoxes.length === 0
+      ? []
+      : pieces
+          .filter((p) => {
+            const m = byId.get(p.materialId);
+            if (m?.category !== 'panel') return false;
+            const q = pieceBounds(p, m);
+            return walerBoxes.some(
+              (r) =>
+                r.x < q.x + q.w + WALER_REACH &&
+                r.x + r.w > q.x - WALER_REACH &&
+                r.y < q.y + q.h + WALER_REACH &&
+                r.y + r.h > q.y - WALER_REACH,
+            );
+          })
+          .map((p) => p.id),
+  );
   const out: Rod[] = [];
   joints.forEach((j, ji) => {
     const ki = nearest[ji];
@@ -840,6 +873,7 @@ function allRods(pieces: Piece[], byId: Map<string, Material>, all: boolean): Ro
       h,
       count: rodsUpHeight(h),
       wall: gapBetween(j, k),
+      walered: [j.a, j.b, k.a, k.b].some((id) => walered.has(id)),
       corner: [j.a, j.b, k.a, k.b].some((id) => {
         const p = byPiece.get(id);
         const m = p && byId.get(p.materialId);
@@ -901,21 +935,29 @@ export function rodCount(pieces: Piece[], byId: Map<string, Material>): number {
  * two faces (the user, 2026-11-16): up to 20 cm a 60, up to 40 a 90, thicker
  * a 1 m one.
  */
-export function rodLengthForWall(wall: number): number {
-  if (wall <= 20 + 0.5) return 60;
-  if (wall <= 40 + 0.5) return 90;
-  return 100;
+export function rodLengthForWall(wall: number, walered = false): number {
+  const base = wall <= 20 + 0.5 ? 60 : wall <= 40 + 0.5 ? 80 : 100;
+  if (!walered) return base;
+  // A waler adds about 8 cm (the user, 2026-12-12): the next size up.
+  const i = ROD_SIZES.indexOf(base);
+  return ROD_SIZES[Math.min(i + 1, ROD_SIZES.length - 1)];
 }
+
+/**
+ * The tie rod lengths the company has, shortest first. There is no 90 (the
+ * user, 2026-12-12): a wall up to 40 takes the 80.
+ */
+export const ROD_SIZES = [60, 80, 100, 150];
 
 const rodLen = (m: Material) => Math.max(m.w, m.h);
 
 /** The catalog rod a worked-out spot takes: by the wall's thickness, else by its span. */
 export function rodMaterialForRod(
   materials: Material[],
-  rod: Pick<Rod, 'from' | 'to' | 'wall'>,
+  rod: Pick<Rod, 'from' | 'to' | 'wall' | 'walered'>,
 ): Material | undefined {
   if (rod.wall === undefined) return rodMaterialFor(materials, rod.to - rod.from);
-  const want = rodLengthForWall(rod.wall);
+  const want = rodLengthForWall(rod.wall, rod.walered);
   const rods = materials.filter(isRod).sort((a, b) => rodLen(a) - rodLen(b));
   return rods.find((m) => Math.abs(rodLen(m) - want) < 0.5) ?? rods.find((m) => rodLen(m) >= want) ?? rods[rods.length - 1];
 }

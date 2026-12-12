@@ -78,7 +78,7 @@ import { boltKindOf } from '../lib/boltMarks';
 import { isMaterialShown } from '../lib/objectVisibility';
 import { isPost, snapPost } from '../lib/posts';
 import { frogsAtOuterCorners, isCrocodile, isFrog, snapClamp } from '../lib/clamps';
-import { spanAt } from '../lib/span';
+import { legSpan, spanAt } from '../lib/span';
 import { WalerLayer } from './WalerLayer';
 import { CornerConnectorLayer } from './CornerConnectorLayer';
 import { ElevationPieceView } from './ElevationPieceView';
@@ -237,6 +237,7 @@ export function StageCanvas() {
   const showGaps = useEditorStore((s) => s.showGaps);
   const showBolts = useEditorStore((s) => s.showBolts);
   const boltsShown = useEditorStore((s) => s.boltsShown);
+  const templateEditing = useEditorStore((s) => !!s.templateEdit);
   const objectVisibility = useEditorStore((s) => s.objectVisibility);
   const snapStep = useEditorStore((s) => s.snapStep);
   const surfaceView = useEditorStore((s) => s.surfaceView);
@@ -551,6 +552,7 @@ export function StageCanvas() {
               // Nothing hidden is picked up: a band dragged over a wall must not
               // carry off კონექტორები nobody can see, to be deleted with it.
               const kind = boltKindOf(m);
+              if (p.hidden && !useEditorStore.getState().templateEdit) return false;
               if (kind ? !s.boltsShown[kind] : !isMaterialShown(s.objectVisibility, m)) return false;
               // Tested against what the view actually shows, so a rubber band
               // in an elevation catches the course it was drawn around.
@@ -1203,6 +1205,18 @@ export function StageCanvas() {
          * already picked. Nothing is dragged - the press was for choosing.
          */
         const mod = e.ctrlKey || e.metaKey;
+        if (e.shiftKey && !mod && grab.vertex === undefined) {
+          // Shift + click on a side: that side alone, corner to corner, and
+          // the recommendation for it (the user, 2026-12-12). The whole built
+          // wall is Shift + Ctrl + click, or Shift + click on a panel.
+          s.selectSketch(path.id);
+          s.setSelection([]);
+          s.selectSketchPart({ pathId: path.id, kind: 'leg', index: grab.index });
+          s.setSelectedSpan(legSpan(path.id, world, s.sketch));
+          s.setInspectorOpen(true);
+          s.setInspectorTab('recommend');
+          return;
+        }
         if (e.shiftKey || mod) {
           if (e.shiftKey) {
             // The joined lines and everything standing on them: the built wall,
@@ -1717,8 +1731,13 @@ export function StageCanvas() {
           // A ჭანჭიკი kind switched off in its menu is hidden placed or not -
           // the menu's switch is about seeing the kind, not where it came from.
           const kind = boltKindOf(material);
-          if (kind ? !boltsShown[kind] : !isMaterialShown(objectVisibility, material)) return null;
-          return elevation ? (
+          // A piece hidden on its own (a template's unseen part) - not drawn,
+          // still counted (Piece.hidden).
+          // While a template is being edited its unseen parts show faintly, so
+          // they can be found, moved and shown again from the inspector.
+          if (piece.hidden && !templateEditing) return null;
+          if (!piece.hidden && (kind ? !boltsShown[kind] : !isMaterialShown(objectVisibility, material))) return null;
+          const view = elevation ? (
             <ElevationPieceView
               key={piece.id}
               piece={piece}
@@ -1739,6 +1758,13 @@ export function StageCanvas() {
               atCorner={atCorners.has(piece.id)}
               onPointerDown={onPiecePointerDown}
             />
+          );
+          return piece.hidden ? (
+            <div key={piece.id} className="piece-unseen">
+              {view}
+            </div>
+          ) : (
+            view
           );
         })}
 

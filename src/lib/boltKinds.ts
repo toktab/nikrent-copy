@@ -1,15 +1,9 @@
 /**
- * Every ჭანჭიკი kind the ჭანჭიკები menu lists, and whether it EXISTS on a
- * drawing (the user, 2026-11-04).
+ * Every ჭანჭიკი kind the ჭანჭიკები menu lists.
  *
- * Nothing from that menu is there by itself: while the scheme is being drawn
- * no rod, nut, clamp, waler or connector appears or is counted. Once it is
- * finished, ავტომატურად თავიდან დასმა brings in the kinds chosen in its
- * settings. Each row of the menu then switches its kind wholly on or off -
- * counted and drawn, or neither - and the eye beside it only shows or hides
- * one that exists.
- *
- * Kept on the drawing (`DrawingInfo.bolts`), so a new drawing starts with none.
+ * Since 2026-12-12 (the user) they are all found by the rules while the scheme
+ * is drawn - see lib/autoBolts.ts - and the menu only shows or hides each kind
+ * (its eye); hidden by default. There is no reset and no off.
  */
 export type KindKey =
   | 'connectors'
@@ -19,7 +13,7 @@ export type KindKey =
   | 'walers'
   | 'cornerConnectors'
   | 'halfHead'
-  /** კონექტორი 40 სმ მთლიანი თავით - at an inside corner's leg end, worked out */
+  /** კონექტორი 20 სმ მთლიანი თავით - at an inside corner's leg end, worked out */
   | 'fullHead'
   | 'innerConnectors'
   /** ბარაშკა პატარა (გილზა + გაიკა) on each inside-corner 25 სმ connector - worked out */
@@ -56,12 +50,15 @@ export const NO_KINDS: KindsOn = Object.fromEntries(KIND_KEYS.map((k) => [k, fal
 export const EVERY_KIND: KindsOn = Object.fromEntries(KIND_KEYS.map((k) => [k, true])) as KindsOn;
 
 /**
- * What a drawing has on, from anything saved: absent means off - except the
- * პანელის ბეტონზე სამაგრი, which is always on. It is only ever placed by hand,
- * so what stands on the drawing is always counted; its row only shows or hides
- * it (the user, 2026-11-07).
+ * What a drawing has on - always the same now (the user, 2026-12-12): every
+ * kind the rules can find is found while the scheme is drawn, and only its eye
+ * hides it. No kind can be switched off. The ვოლერები and the დგარი have no
+ * rule they are trusted to by (they are set by hand "99 percent" of the time,
+ * 2026-12-05), so only what is put down of them is counted.
+ * What an older drawing saved is no longer read.
  */
-export function normalizeKindsOn(raw: unknown): KindsOn {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return { ...(Object.fromEntries(KIND_KEYS.map((k) => [k, r[k] === true])) as KindsOn), holders: true };
+export const AUTO_KINDS: KindsOn = { ...EVERY_KIND, walers: false, props: false };
+
+export function normalizeKindsOn(_raw?: unknown): KindsOn {
+  return AUTO_KINDS;
 }

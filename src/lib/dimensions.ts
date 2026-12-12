@@ -119,7 +119,12 @@ export interface PdfVisibility {
  * piece, beside it on a leader, either as it fits, or a short letter inside it
  * with "A = 300 × 90" on a page of its own - and in what form.
  */
-export type SizeMode = 'mixed' | 'inside' | 'beside' | 'labels';
+export type SizeMode = 'mixed' | 'inside' | 'beside' | 'labels' | 'runs';
+/**
+ * Where a ვოლერი's size is written (the user, 2026-12-12): only in the key
+ * ("ვოლერი 300 - 4 ც."), or on the plan beside each one too.
+ */
+export type WalerSizes = 'legend' | 'plan';
 /** "300 × 75" (height × width, the default) or just "75". */
 export type SizeFormat = 'hw' | 'w';
 
@@ -134,18 +139,20 @@ export interface PdfSizes {
   sizeMode: SizeMode;
   sizeFormat: SizeFormat;
   infoPages: InfoPages;
+  walerSizes: WalerSizes;
 }
 
-export const DEFAULT_PDF_SIZES: PdfSizes = { sizeMode: 'mixed', sizeFormat: 'hw', infoPages: 'separate' };
+export const DEFAULT_PDF_SIZES: PdfSizes = { sizeMode: 'mixed', sizeFormat: 'hw', infoPages: 'separate', walerSizes: 'legend' };
 
 export function normalizePdfSizes(raw: unknown): PdfSizes {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {
-    sizeMode: (['mixed', 'inside', 'beside', 'labels'] as const).includes(r.sizeMode as SizeMode)
+    sizeMode: (['mixed', 'inside', 'beside', 'labels', 'runs'] as const).includes(r.sizeMode as SizeMode)
       ? (r.sizeMode as SizeMode)
       : DEFAULT_PDF_SIZES.sizeMode,
     sizeFormat: r.sizeFormat === 'w' ? 'w' : 'hw',
     infoPages: r.infoPages === 'compact' ? 'compact' : 'separate',
+    walerSizes: r.walerSizes === 'plan' ? 'plan' : 'legend',
   };
 }
 

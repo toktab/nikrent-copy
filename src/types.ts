@@ -12,7 +12,7 @@ export type Shape = 'rect' | 'L' | 'line';
 export type HiddenLineMode = 'hide' | 'dashed' | 'show';
 
 /** The inspector's three working views. */
-export type InspectorTab = 'recommend' | 'bom' | 'inventory';
+export type InspectorTab = 'recommend' | 'corners' | 'bom' | 'inventory';
 
 /**
  * Stock is held per warehouse: `{ [warehouseId]: quantity }`. Companies that
@@ -137,6 +137,12 @@ export interface Piece {
    * and the PDF count it this many times. Absent is 1.
    */
   qty?: number;
+  /**
+   * Not drawn - on the plan or the PDF - but counted (the user, 2026-12-12:
+   * a template can carry objects nobody should see on the sheet). Picked with
+   * the rest of its template drop; the inspector shows it again.
+   */
+  hidden?: true;
 }
 
 /** Everything a material needs except its identity flags. */
@@ -262,6 +268,11 @@ export interface DrawingInfo {
    * They replace the counted number in the list, ნაშთი and the PDF.
    */
   qtyOverrides?: Record<string, number>;
+  /**
+   * Parts left off this drawing's PDF sheet, by material id - still in its
+   * list (the user, 2026-12-12, the export's ობიექტები window).
+   */
+  pdfHidden?: string[];
   prices?: DrawingPrices;
   /** which ჭანჭიკი kinds this drawing has on - see lib/boltKinds.ts; absent, none */
   bolts?: Partial<Record<string, boolean>>;

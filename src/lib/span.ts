@@ -29,6 +29,8 @@ export interface LineSpan {
   outer: 1 | -1;
   /** its length along the line, cm */
   length: number;
+  /** a whole side picked with Shift + click (legSpan), not an empty stretch between pieces */
+  whole?: boolean;
 }
 
 /** Shorter than this between two pieces is a placing error, not a stretch to fill. */
@@ -195,4 +197,112 @@ function slice(
 /** The stretch as a line the solver can fill - with its side fixed. */
 export function spanPath(span: LineSpan): SketchPath {
   return { id: `span:${span.pathId}`, points: span.points };
+}
+
+/**
+ * One whole side of a drawn line - the leg nearest `at`, corner to corner -
+ * as a stretch of its own, whatever stands on it.
+ *
+ * Shift + click on a side (the user, 2026-12-12): "give me the recommendation
+ * for only that side". Unlike `spanAt` it does not stop at pieces already
+ * there - the side is the question, and the recommendation replaces what is on
+ * it. The panels' side is the whole line's, read as `spanAt` reads it.
+ */
+export function legSpan(
+  pathId: string,
+  at: Point,
+  sketch: SketchPath[],
+): LineSpan | null {
+  const chains = joinLines(sketch);
+  const index = chains.findIndex((c) => c.sources.includes(pathId));
+  if (index < 0) return null;
+  const chain = chains[index].path;
+  const side = sidesFromNeighbours(
+    chains.map((c) => c.path),
+    { height: 300, includeCorners: true },
+  )[index];
+  const pts = chain.points;
+  const closed = !!chain.closed && pts.length > 2;
+  const legCount = closed ? pts.length : pts.length - 1;
+  let best: { a: Point; b: Point } | null = null;
+  let bestD = Infinity;
+  for (let i = 0; i < legCount; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    if (!len2) continue;
+    const t = Math.max(0, Math.min(1, ((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / len2));
+    const d = Math.hypot(at.x - (a.x + (b.x - a.x) * t), at.y - (a.y + (b.y - a.y) * t));
+    if (d < bestD) {
+      bestD = d;
+      best = { a, b };
+    }
+  }
+  if (!best) return null;
+  const length = Math.hypot(best.b.x - best.a.x, best.b.y - best.a.y);
+  const outer = outwardSide({ ...chain, perimeter: 'outer' });
+  return {
+    pathId,
+    points: [{ ...best.a }, { ...best.b }],
+    side,
+    outer,
+    length: Math.round(length * 10) / 10,
+    whole: true,
+  };
+}
+
+/**
+ * A corner of a drawn line and a stretch either side of it, as one stretch to
+ * fill - the კუთხეები tab (the user, 2026-12-12): draw, then go round the
+ * corners one at a time, each with its own suggestions.
+ *
+ * `reach` is how far along each leg from the corner, cm; a leg shorter than
+ * that is taken whole. Null when the point is not a corner - an open line's
+ * end has one leg only. The panels go გარე by default (`outer`), the user
+ * turns them შიდა by hand.
+ */
+export function cornerSpan(
+  pathId: string,
+  at: Point,
+  sketch: SketchPath[],
+  reach: number,
+): LineSpan | null {
+  const chains = joinLines(sketch);
+  const index = chains.findIndex((c) => c.sources.includes(pathId));
+  if (index < 0) return null;
+  const chain = chains[index].path;
+  const pts = chain.points;
+  const closed = !!chain.closed && pts.length > 2;
+  let vi = -1;
+  let best = Infinity;
+  pts.forEach((p, i) => {
+    const d = Math.hypot(p.x - at.x, p.y - at.y);
+    if (d < best) {
+      best = d;
+      vi = i;
+    }
+  });
+  if (vi < 0 || best > 1) return null;
+  if (!closed && (vi === 0 || vi === pts.length - 1)) return null;
+  const v = pts[vi];
+  const prev = pts[(vi - 1 + pts.length) % pts.length];
+  const next = pts[(vi + 1) % pts.length];
+  const back = (from: Point, to: Point): Point => {
+    const len = Math.hypot(to.x - from.x, to.y - from.y);
+    const d = Math.min(len, Math.max(5, Math.round(reach / 5) * 5));
+    const k = len ? d / len : 0;
+    return { x: Math.round((from.x + (to.x - from.x) * k) * 10) / 10, y: Math.round((from.y + (to.y - from.y) * k) * 10) / 10 };
+  };
+  const a = back(v, prev);
+  const b = back(v, next);
+  const outer = outwardSide({ ...chain, perimeter: 'outer' });
+  const length = Math.hypot(v.x - a.x, v.y - a.y) + Math.hypot(b.x - v.x, b.y - v.y);
+  return { pathId, points: [a, { ...v }, b], side: outer, outer, length: Math.round(length * 10) / 10, whole: true };
+}
+
+/** The corners of a drawn line, as points - what the კუთხეები tab lists to pick from. */
+export function lineCorners(path: SketchPath): Point[] {
+  const pts = path.points;
+  const closed = !!path.closed && pts.length > 2;
+  return closed ? pts.map((p) => ({ ...p })) : pts.slice(1, -1).map((p) => ({ ...p }));
 }

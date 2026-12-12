@@ -303,10 +303,13 @@ export function BoltLayer({
   const marks = useMemo(() => planMarks(pieces, byId, on), [pieces, byId, on]);
   // A kind switched off in the ჭანჭიკები menu leaves the plan, marks and all.
   const shown = useEditorStore((s) => s.boltsShown);
-  const spots = shown.connectors ? marks.connectors : [];
-  const rods = shown.rods ? marks.rods : [];
-  const ends = shown.nuts ? marks.nuts : [];
-  const latches = shown.latches ? marks.latches : [];
+  // Lit from ძებნა: drawn whatever the eye says, and glowing (2026-12-12).
+  const found = useEditorStore((s) => s.foundMaterialIds);
+  const lit = (k: string) => found.includes('kind:' + k);
+  const spots = shown.connectors || lit('connectors') ? marks.connectors : [];
+  const rods = shown.rods || lit('rods') ? marks.rods : [];
+  const ends = shown.nuts || lit('nuts') ? marks.nuts : [];
+  const latches = shown.latches || lit('latches') ? marks.latches : [];
 
   if (spots.length === 0 && rods.length === 0 && ends.length === 0 && latches.length === 0) return null;
   const r = markRadiusPx(zoom);
@@ -329,7 +332,7 @@ export function BoltLayer({
         return (
           <g
             key={`${b.x}:${b.y}`}
-            className={`bolt${grabbable ? ' grabbable' : ''}`}
+            className={`bolt${grabbable ? ' grabbable' : ''}${lit('connectors') ? ' bolt-lit' : ''}`}
             onPointerDown={grabbable ? (e) => onGrab(e, b) : undefined}
           >
             <ConnectorGlyph cx={x} cy={y} r={r} kind={b.kind} />
@@ -354,7 +357,7 @@ export function BoltLayer({
         return (
           <g
             key={`rod:${rod.dir}:${rod.x}:${rod.y}`}
-            className={`rod-mark${rodsGrabbable ? ' grabbable' : ''}`}
+            className={`rod-mark${rodsGrabbable ? ' grabbable' : ''}${lit('rods') ? ' bolt-lit' : ''}`}
             onPointerDown={rodsGrabbable ? (e) => onGrabRod(e, rod) : undefined}
           >
             {/* a wider band nobody sees, so a thin rod is still easy to take hold of */}
@@ -367,7 +370,7 @@ export function BoltLayer({
       {ends.map((e) => (
         <g
           key={`nut:${e.x}:${e.y}:${e.rot}`}
-          className={`nut-mark${nutsGrabbable ? ' grabbable' : ''}`}
+          className={`nut-mark${nutsGrabbable ? ' grabbable' : ''}${lit('nuts') ? ' bolt-lit' : ''}`}
           onPointerDown={nutsGrabbable ? (ev) => onGrabNut(ev, e) : undefined}
         >
           <NutGlyph x={e.x * zoom + panX} y={e.y * zoom + panY} rot={e.rot} scale={zoom} />
@@ -378,7 +381,7 @@ export function BoltLayer({
       {latches.map((l) => (
         <g
           key={`latch:${l.x}:${l.y}`}
-          className={`latch-mark${latchesGrabbable ? ' grabbable' : ''}`}
+          className={`latch-mark${latchesGrabbable ? ' grabbable' : ''}${lit('latches') ? ' bolt-lit' : ''}`}
           onPointerDown={latchesGrabbable ? (e) => onGrabLatch(e, l) : undefined}
         >
           <ClampGlyph x={l.x * zoom + panX} y={l.y * zoom + panY} rot={l.rot} scale={zoom} />

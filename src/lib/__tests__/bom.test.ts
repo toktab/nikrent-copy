@@ -183,8 +183,8 @@ describe('labels', () => {
 
   it('uses length alone on the drawing for linear items', () => {
     expect(drawingSizeLabel(waler)).toBe('300 სმ');
-    // tables keep both dimensions
-    expect(sizeLabel(waler)).toBe('300 × 12');
+    // ...and in the tables too: a waler is "300", not "300 × 12" (the user, 2026-12-12)
+    expect(sizeLabel(waler)).toBe('300');
   });
 });
 
