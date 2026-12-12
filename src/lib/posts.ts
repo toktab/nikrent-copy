@@ -18,29 +18,7 @@ export function isPost(m: Material): boolean {
   return m.category === 'post';
 }
 
-/**
- * What each დგარი kit is made of (the user, 2026-12-12). A kit is one object
- * on the plan - dragged, counted and priced as one - and this is only what it
- * holds, for its card.
- */
-export const POST_KIT_PARTS: Readonly<Record<string, ReadonlyArray<readonly [name: string, count: number]>>> = {
-  'post-kit-full': [
-    ['დგარი 100', 1],
-    ['დგარი 200', 1],
-    ['დგარის თავი', 2],
-    ['დგარის ძირი', 1],
-  ],
-  'post-kit-200': [
-    ['დგარი 200', 1],
-    ['დგარის თავი', 1],
-    ['დგარის ძირი', 1],
-  ],
-  'post-kit-100': [
-    ['დგარი 100', 1],
-    ['დგარის თავი', 1],
-    ['დგარის ძირი', 1],
-  ],
-};
+export { POST_KIT_PARTS, addCounted } from './postKits';
 
 /** The full kit: two props one on the other, drawn as two. */
 export function isTwoStagePost(m: Material): boolean {

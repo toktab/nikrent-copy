@@ -186,7 +186,7 @@ export function DetailsPanel() {
         // A დგარი kit is one object; this is what is in it (2026-12-12).
         <div className="kv">
           <span className="k">შედგენილობა</span>
-          <span>{POST_KIT_PARTS[material.id].map(([n, c]) => `${n}${c > 1 ? ` × ${c}` : ''}`).join(' + ')}</span>
+          <span>{POST_KIT_PARTS[material.id].map(([id, c]) => `${useEditorStore.getState().materials.find((x) => x.id === id)?.name ?? id}${c > 1 ? ` × ${c}` : ''}`).join(' + ')}</span>
         </div>
       )}
       <div className="kv">

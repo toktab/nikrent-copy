@@ -399,6 +399,9 @@ export function applySizeFixes(materials: Material[]): void {
     const m = materials.find((x) => x.id === r.id);
     if (m && m.builtin && m.name === r.from) m.name = r.to;
   }
+  // დგარი სრული is as long as the 200 one (the user, 2026-12-12); it was first 300.
+  const fullKit = materials.find((x) => x.id === 'post-kit-full');
+  if (fullKit?.builtin && fullKit.h === 300) fullKit.h = 200;
   for (const fix of BUILTIN_SIZE_FIXES) {
     const m = materials.find((x) => x.id === fix.id);
     if (!m || !m.builtin) continue;

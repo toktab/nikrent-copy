@@ -1,3 +1,4 @@
+import { addCounted } from './postKits';
 import type { Category, DrawingDoc, Material, Piece } from '../types';
 import { boltQuantities, isCountedPart } from './quantities';
 import { pieceQty } from './geometry';
@@ -160,7 +161,8 @@ export function buildBom(
       orphanPieces++;
       continue;
     }
-    used.set(p.materialId, (used.get(p.materialId) ?? 0) + pieceQty(p));
+    // A დგარი kit counts as its parts (POST_KIT_PARTS).
+    addCounted(used, p.materialId, pieceQty(p), (id) => byId.has(id));
   }
 
   const groups: BomGroup[] = [];

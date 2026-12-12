@@ -1,3 +1,4 @@
+import { addCounted } from './postKits';
 import type { Material, Piece } from '../types';
 import { boltInfoOf } from './boltInfo';
 import { pieceQty } from './geometry';
@@ -73,7 +74,12 @@ export function boltQuantities(
   // დგარი და თავი: real pieces, one each - by which one.
   for (const p of pieces) {
     const m = byId.get(p.materialId);
-    if (m?.category === 'post') add(m, pieceQty(p));
+    // A kit as what is in it (POST_KIT_PARTS).
+    if (m?.category === 'post') {
+      const parts = new Map<string, number>();
+      addCounted(parts, m.id, pieceQty(p), (id) => byId.has(id));
+      for (const [id, n] of parts) add(byId.get(id), n);
+    }
   }
 
   // ვოლერი by size, and what each one takes.
