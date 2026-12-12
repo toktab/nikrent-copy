@@ -211,7 +211,14 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
         onDragEnd={() => setDraggingMaterial(null)}
         title={`${m.name} - ${m.w} × ${m.h} სმ`}
       >
-        <Swatch material={m} />
+        {/* A დგარი kit in a gold frame, so it is never taken for a loose part (2026-12-12). */}
+        {POST_KIT_PARTS[m.id] ? (
+          <span className="kit-frame">
+            <Swatch material={m} />
+          </span>
+        ) : (
+          <Swatch material={m} />
+        )}
         <div className="info">
           <div className="nm">{m.name}</div>
           <div className="dim">
