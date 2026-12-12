@@ -1,3 +1,4 @@
+import { POST_KIT_PARTS } from '../lib/postKits';
 import { keepWheelOffNumber } from '../lib/numberField';
 import { useMemo } from 'react';
 import type { Category, Material } from '../types';
@@ -61,8 +62,20 @@ export function Palette() {
     // ...and everything that was under აქსესუარები: there is no such title
     // any more, it is all ჭანჭიკები (the user, 2026-12-12).
     return materials.filter(
-      (m) => (boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') && (!f || m.name.toLowerCase().includes(f)),
+      (m) =>
+        !POST_KIT_PARTS[m.id] &&
+        (boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') &&
+        (!f || m.name.toLowerCase().includes(f)),
     );
+  }, [materials, query]);
+
+  /**
+   * The three დგარი kits in a group of their own at the very top, away from
+   * the loose დგარი parts (the user, 2026-12-12).
+   */
+  const kits = useMemo(() => {
+    const f = query.trim().toLowerCase();
+    return materials.filter((m) => POST_KIT_PARTS[m.id] && (!f || m.name.toLowerCase().includes(f)));
   }, [materials, query]);
 
   const setPaletteOpen = useEditorStore((s) => s.setPaletteOpen);
@@ -103,6 +116,18 @@ export function Palette() {
       </div>
 
       <div className="matlist">
+        {kits.length > 0 && (
+          <div key="kits">
+            <div className="cathead">
+              <span className="catdot" style={{ background: '#b48ead' }} />
+              დგარის კომპლექტები
+              <span className="cat-count">{kits.length}</span>
+            </div>
+            {kits.map((m) => (
+              <PaletteRow key={`kit:${m.id}`} material={m} used={used.get(m.id) ?? 0} simple={simple} />
+            ))}
+          </div>
+        )}
         {bolts.length > 0 && (
           <div key="bolts">
             <div className="cathead">

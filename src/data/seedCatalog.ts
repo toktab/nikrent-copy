@@ -101,9 +101,9 @@ const SEEDS: Seed[] = [
   // The three დგარი kits (the user, 2026-12-12) - each one object on the plan,
   // never taken apart: what it is made of is `POST_KIT_PARTS` in posts.ts.
   // As long as the 200 one (the user, 2026-12-12).
-  ['post-kit-full', 'დგარი სრული', 'post', 10, 200, 'line'],
-  ['post-kit-200', 'დგარი 200-იანით', 'post', 10, 200, 'line'],
-  ['post-kit-100', 'დგარი 100-იანით', 'post', 10, 100, 'line'],
+  ['post-kit-full', 'დგარი სრული kit', 'post', 10, 200, 'line'],
+  ['post-kit-200', 'დგარი 200-იანით kit', 'post', 10, 200, 'line'],
+  ['post-kit-100', 'დგარი 100-იანით kit', 'post', 10, 100, 'line'],
 ];
 
 /**

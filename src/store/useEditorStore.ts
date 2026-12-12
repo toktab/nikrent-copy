@@ -350,6 +350,10 @@ function retiredDocuments<T extends { pieces: Piece[] }>(documents: T[]): T[] {
 
 /** Built-ins renamed by the user: a saved catalog with the old name takes the new one. */
 const BUILTIN_RENAMES: Array<{ id: string; from: string; to: string }> = [
+  // The დგარი kits say they are kits (the user, 2026-12-12).
+  { id: 'post-kit-full', from: 'დგარი სრული', to: 'დგარი სრული kit' },
+  { id: 'post-kit-200', from: 'დგარი 200-იანით', to: 'დგარი 200-იანით kit' },
+  { id: 'post-kit-100', from: 'დგარი 100-იანით', to: 'დგარი 100-იანით kit' },
   // Back to the parts they are (2026-12-05): the თავი is an object of its own now.
   { id: 'post-100', from: 'დგარი და თავი - პატარა (150 / 90)', to: 'დგარი 100' },
   { id: 'post-200', from: 'დგარი და თავი - დიდი (300)', to: 'დგარი 200' },
