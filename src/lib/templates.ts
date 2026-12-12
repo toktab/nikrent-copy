@@ -3,6 +3,7 @@ import { pieceBounds, unionRect } from './geometry';
 import { uid } from './ids';
 import { translatePath } from './sketch';
 import { isConfigured, requireSupabase } from './supabase';
+import { isAutoBoltPiece } from './autoBolts';
 
 /**
  * შაბლონები - saved assemblies that can be dropped into any drawing.
@@ -285,10 +286,25 @@ export async function saveTemplate(
   return t;
 }
 
-export async function updateTemplate(id: string, patch: { name?: string; price?: number | null }): Promise<void> {
-  const clean: { name?: string; price?: number | null } = {};
+/** What a template is changed by: its name, its price, or what is in it (TemplateEditBar). */
+export interface TemplatePatch {
+  name?: string;
+  price?: number | null;
+  pieces?: Piece[];
+  sketch?: SketchPath[];
+  width?: number;
+  height?: number;
+}
+
+export async function updateTemplate(id: string, patch: TemplatePatch): Promise<void> {
+  const clean: TemplatePatch = {};
   if (patch.name !== undefined) clean.name = patch.name.trim();
   if (patch.price !== undefined) clean.price = patch.price;
+  if (patch.pieces !== undefined) clean.pieces = patch.pieces;
+  if (patch.width !== undefined) clean.width = patch.width;
+  if (patch.height !== undefined) clean.height = patch.height;
+  // Without migration 0015 the lines have nowhere to go - the rest still saves.
+  if (patch.sketch !== undefined && (!isConfigured || serverHasExtras)) clean.sketch = patch.sketch;
   if (!isConfigured) {
     writeLocal(readLocal().map((t) => (t.id === id ? { ...t, ...clean } : t)));
     return;
@@ -315,6 +331,34 @@ export async function deleteTemplate(id: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('templates').delete().eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+/**
+ * What a template is made of, part by part: how many of each, and how many of
+ * them are hidden (Piece.hidden) - the list in the templates window.
+ */
+export function templateContents(
+  pieces: Piece[],
+  byId: Map<string, Material>,
+): Array<{ materialId: string; name: string; count: number; hidden: number }> {
+  const by = new Map<string, { materialId: string; name: string; count: number; hidden: number }>();
+  for (const p of pieces) {
+    const had = by.get(p.materialId) ?? { materialId: p.materialId, name: byId.get(p.materialId)?.name ?? p.materialId, count: 0, hidden: 0 };
+    had.count += p.qty ?? 1;
+    if (p.hidden) had.hidden += p.qty ?? 1;
+    by.set(p.materialId, had);
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count);
+}
+
+/** A template's pieces with every one of `materialId` shown or hidden. */
+export function withMaterialHidden(pieces: Piece[], materialId: string, hidden: boolean): Piece[] {
+  return pieces.map((p) => {
+    if (p.materialId !== materialId) return p;
+    if (hidden) return { ...p, hidden: true as const };
+    const { hidden: _h, ...rest } = p;
+    return rest;
+  });
 }
 
 /** Material ids a template needs that this catalog no longer has. */
@@ -362,12 +406,17 @@ export function freshTemplateInstances(pieces: Piece[]): Piece[] {
  * relative to the whole - so the same column saved twice, wherever it stood,
  * reads the same (the user, 2026-11-16: "show that it already exists").
  */
-export function templateKey(pieces: Piece[], byId: Map<string, Material>): string {
-  const n = normalize(pieces, byId).pieces;
-  return n
-    .map((p) => `${p.materialId}@${Math.round(p.x)},${Math.round(p.y)},${Math.round(((p.rot % 360) + 360) % 360)},${Math.round(p.z ?? 0)}`)
-    .sort()
-    .join('|');
+export function templateKey(pieces: Piece[], byId: Map<string, Material>, sketch: SketchPath[] = []): string {
+  const n = normalize(pieces, byId, sketch);
+  // Hidden or not counts too, and the drawn lines - two templates that differ
+  // only there are two templates (the user, 2026-12-12: "it says already
+  // exists even though it's not true").
+  const parts = n.pieces.map(
+    (p) =>
+      `${p.materialId}@${Math.round(p.x)},${Math.round(p.y)},${Math.round(((p.rot % 360) + 360) % 360)},${Math.round(p.z ?? 0)}${p.hidden ? 'h' : ''}×${p.qty ?? 1}`,
+  );
+  const lines = n.sketch.map((k) => k.points.map((pt) => `${Math.round(pt.x)},${Math.round(pt.y)}`).join('>'));
+  return [...parts.sort(), '#', ...lines.sort()].join('|');
 }
 
 /** The saved template with exactly this layout, if there is one. */
@@ -375,11 +424,35 @@ export function sameTemplate(
   pieces: Piece[],
   byId: Map<string, Material>,
   templates: Template[],
+  sketch: SketchPath[] = [],
 ): Template | null {
   if (!pieces.length) return null;
-  const key = templateKey(pieces, byId);
-  return templates.find((t) => t.pieces.length === pieces.length && templateKey(t.pieces, byId) === key) ?? null;
+  // Compared the way a template is stored: what the automatic pass puts down
+  // is not kept (see `templatePieces`).
+  const own = templatePieces(pieces, byId);
+  const key = templateKey(own, byId, sketch);
+  return templates.find((t) => t.pieces.length === own.length && templateKey(t.pieces, byId, t.sketch ?? []) === key) ?? null;
 }
+
+/**
+ * The pieces a template keeps: not the automatic ჭანჭიკები (lib/autoBolts.ts) -
+ * they are worked out again wherever it is dropped - and with `hidden` set on
+ * whatever `isShown` says is not seen on screen now.
+ */
+export function templatePieces(
+  pieces: Piece[],
+  byId: Map<string, Material>,
+  isShown: (p: Piece, m: Material) => boolean = () => true,
+): Piece[] {
+  return pieces
+    .filter((p) => !isAutoBoltPiece(p, byId))
+    .map((p) => {
+      const m = byId.get(p.materialId);
+      if (!m || p.hidden || isShown(p, m)) return p;
+      return { ...p, hidden: true as const };
+    });
+}
+
 
 /** Columns built with the კოლონა button are a type of their own: "col:<short>x<long>x<height>". */
 const COLUMN_TYPE = /^col:(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;

@@ -15,9 +15,16 @@ import { findCornerRods } from '../lib/bolts';
 export function CornerConnectorLayer() {
   // Each kind on the drawing (ჭანჭიკები) and switched to show (its eye).
   const on = useKindsOn();
-  const ccShown = useEditorStore((s) => s.cornerConnectorsShown) && on.cornerConnectors;
-  const halfShown = useEditorStore((s) => s.halfHeadShown) && on.halfHead;
-  const innerShown = useEditorStore((s) => s.innerConnectorsShown) && on.innerConnectors;
+  // Lit from ძებნა (the user, 2026-12-12: every object searchable): drawn
+  // whatever its eye says, and glowing.
+  const found = useEditorStore((s) => s.foundMaterialIds);
+  const litCc = found.includes('kind:cornerConnectors');
+  const litHalf = found.includes('kind:halfHead');
+  const litFull = found.includes('kind:fullHead');
+  const litSmall = found.includes('kind:smallNuts');
+  const ccShown = (useEditorStore((s) => s.cornerConnectorsShown) || litCc) && on.cornerConnectors;
+  const halfShown = (useEditorStore((s) => s.halfHeadShown) || litHalf) && on.halfHead;
+  const innerShown = (useEditorStore((s) => s.innerConnectorsShown) || litCc) && on.innerConnectors;
   const shown = ccShown || halfShown || innerShown;
   const pieces = useDeferredValue(useEditorStore((s) => s.pieces));
   const materials = useEditorStore((s) => s.materials);
@@ -49,13 +56,13 @@ export function CornerConnectorLayer() {
     [shown, ccShown, halfShown, innerShown, pieces, materials],
   );
   // ...and the whole-head შტირი 40 სმ at inside corner leg ends.
-  const fullShown = useEditorStore((s) => s.fullHeadShown) && on.fullHead;
+  const fullShown = (useEditorStore((s) => s.fullHeadShown) || litFull) && on.fullHead;
   const full = useMemo(
     () => (fullShown ? findCornerRods(pieces, new Map(materials.map((m) => [m.id, m]))).filter((r) => !r.placed) : []),
     [fullShown, pieces, materials],
   );
   // ...and the ბარაშკა პატარა on the outer end of each inside-corner one.
-  const smallShown = useEditorStore((s) => s.smallNutsShown) && on.smallNuts;
+  const smallShown = (useEditorStore((s) => s.smallNutsShown) || litSmall) && on.smallNuts;
   const smallNuts = useMemo(
     () =>
       smallShown
@@ -82,7 +89,7 @@ export function CornerConnectorLayer() {
         return (
           <g
             key={`${s.dir}:${s.at}:${s.outer.x}:${s.outer.y}`}
-            className={`cc-mark pickable${fits ? '' : ' wide'}${s.inner ? ' inner' : ''}${picked === `${s.dir}:${s.at}:${s.outer.x}:${s.outer.y}` ? ' picked' : ''}`}
+            className={`cc-mark pickable${(fits ? litCc : litHalf) ? ' bolt-lit' : ''}${fits ? '' : ' wide'}${s.inner ? ' inner' : ''}${picked === `${s.dir}:${s.at}:${s.outer.x}:${s.outer.y}` ? ' picked' : ''}`}
             onPointerDown={(e) => {
               if (e.button !== 0 || tool !== 'select') return;
               e.stopPropagation();
@@ -121,7 +128,7 @@ export function CornerConnectorLayer() {
         // Facing out of the corner profile, the way the connector comes out of it.
         const out = s.dir === 'h' ? (s.outer.x <= s.from ? -1 : 1) : s.outer.y <= s.from ? -1 : 1;
         return (
-          <g key={`sn:${s.dir}:${s.at}:${s.outer.x}:${s.outer.y}`} className="small-nut-mark">
+          <g key={`sn:${s.dir}:${s.at}:${s.outer.x}:${s.outer.y}`} className={`small-nut-mark${litSmall ? " bolt-lit" : ""}`}>
             <title>{`ბარაშკა პატარა (გილზა + გაიკა) × ${s.count} - შიდა კუთხის კონექტორზე`}</title>
             <NutGlyph
               x={x}
@@ -141,7 +148,7 @@ export function CornerConnectorLayer() {
         return (
           <g
             key={key}
-            className={`cc-mark pickable${picked === key ? ' picked' : ''}`}
+            className={`cc-mark pickable${litFull ? ' bolt-lit' : ''}${picked === key ? ' picked' : ''}`}
             onPointerDown={(e) => {
               if (e.button !== 0 || tool !== 'select') return;
               e.stopPropagation();
@@ -149,8 +156,8 @@ export function CornerConnectorLayer() {
               selectMark({ kind: 'cc', key, targets: [{ id: r.a, tag: `rod:${r.b}` }], info: 'fullHead' });
             }}
           >
-            <title>{`კონექტორი 40 სმ მთლიანი თავით (წაჭრის გარეშე) × ${r.count} - შიდა კუთხის ფეხთან, ქანჩი + დისკო თითოზე`}</title>
-            <ConnectorGlyph cx={x} cy={y} r={discPx('corner-connector-40')} kind="tee" label="40" head="full" />
+            <title>{`კონექტორი 20 სმ მთლიანი თავით (წაჭრის გარეშე) × ${r.count} - შიდა კუთხის ფეხთან, ქანჩი + დისკო თითოზე`}</title>
+            <ConnectorGlyph cx={x} cy={y} r={discPx('corner-connector-40')} kind="tee" label="20" head="full" />
           </g>
         );
       })}

@@ -35,7 +35,9 @@ export function CalcDialog() {
   const [tip, setTip] = useState<Tip | null>(null);
 
   const byId = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
-  const area = useMemo(() => explainArea(pieces, byId), [pieces, byId]);
+  // This drawing's typed-in amounts count here too, as in the list and the PDF.
+  const overrides = useEditorStore((s) => s.documents.find((d) => d.id === s.activeDocId)?.info?.qtyOverrides);
+  const area = useMemo(() => explainArea(pieces, byId, overrides ?? {}), [pieces, byId, overrides]);
   const amounts = useMemo(() => explainAmounts(pieces, byId, on), [pieces, byId, on]);
   const lines = tab === 'area' ? area.lines : amounts.lines;
   const rules = useEditorStore((s) => s.calcRules);
@@ -138,7 +140,36 @@ function CalcLine({
 }) {
   const setCalcRule = useEditorStore((s) => s.setCalcRule);
   const setAreaOff = useEditorStore((s) => s.setAreaOff);
+  const setDrawingInfo = useEditorStore((s) => s.setDrawingInfo);
+  const overrides = useEditorStore((s) => s.documents.find((d) => d.id === s.activeDocId)?.info?.qtyOverrides);
   const [draft, setDraft] = useState<string | null>(null);
+  // The count and the result are typed over too (the user, 2026-12-12).
+  const [countDraft, setCountDraft] = useState<string | null>(null);
+  const [resultDraft, setResultDraft] = useState<string | null>(null);
+  const saveCount = () => {
+    const text = (countDraft ?? '').trim();
+    setCountDraft(null);
+    if (!line.materialId || !text) return;
+    const n = Number(text.replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0) return;
+    const next = { ...(overrides ?? {}) };
+    // The program's own count back is no override at all.
+    if (Math.abs(n - (line.counted ?? n)) < 1e-9) delete next[line.materialId];
+    else next[line.materialId] = n;
+    setDrawingInfo({ qtyOverrides: next });
+  };
+  const saveResult = () => {
+    const text = (resultDraft ?? '').trim();
+    setResultDraft(null);
+    const r = line.rule;
+    if (!text || r?.kind !== 'area' || !line.count) return;
+    const total = evalFormula(text);
+    if (total === null || total < 0) return;
+    // A whole line's area typed in: each piece is that over how many there are,
+    // kept as the formula it is, "49.5 / 22".
+    const each = total / line.count;
+    setCalcRule({ kind: 'area', key: r.materialId, value: Math.abs(each - r.base) < 1e-9 ? null : each, text: `${fmt(total)} / ${line.count}` });
+  };
   const rule = line.rule;
   const changed = !!rule && Math.abs(rule.value - rule.base) > 1e-9;
   const save = (r: LineRule) => {
@@ -252,6 +283,44 @@ function CalcLine({
               </button>
             );
           }
+          if (f.kind === 'count' && line.materialId && canEdit) {
+            if (countDraft !== null) {
+              return (
+                <span key={i} className="calc-rule-edit">
+                  ×{' '}
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={countDraft}
+                    autoFocus
+                    onChange={(e) => setCountDraft(e.target.value)}
+                    onBlur={saveCount}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      if (e.key === 'Escape') setCountDraft(null);
+                    }}
+                    aria-label="რამდენია ნახაზზე"
+                  />
+                </span>
+              );
+            }
+            const typed = line.counted !== undefined && line.count !== line.counted;
+            return (
+              <button
+                key={i}
+                className={`calc-chip count calc-chip-edit${typed ? ' typed' : ''}`}
+                {...tipHandlers(`${f.tip}. დააჭირე შესაცვლელად - მხოლოდ ამ ნახაზზე${typed ? ` (პროგრამამ დაითვალა ${line.counted})` : ''}`, onTip)}
+                onClick={() => {
+                  onTip(null);
+                  setCountDraft(String(line.count ?? ''));
+                }}
+              >
+                {f.text}
+                <Icon name="pencil" size={12} />
+              </button>
+            );
+          }
           return (
             <TipChip key={i} kind={f.kind} tip={f.tip} show={onTip}>
               {f.text}
@@ -259,7 +328,32 @@ function CalcLine({
           );
         })}
         <span className="calc-eq">=</span>
-        <span className="calc-result">{line.result}</span>
+        {rule?.kind === 'area' && canEdit && resultDraft !== null ? (
+          <span className="calc-rule-edit formula">
+            <input
+              type="text"
+              value={resultDraft}
+              autoFocus
+              onChange={(e) => setResultDraft(e.target.value)}
+              onBlur={saveResult}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                if (e.key === 'Escape') setResultDraft(null);
+              }}
+              aria-label="ჯამი, მ²"
+            />
+          </span>
+        ) : rule?.kind === 'area' && canEdit ? (
+          <button
+            className="calc-result calc-result-edit"
+            title="დააჭირე და ჩაწერე ჯამი - თითოს ფორმულა მისით შეიცვლება"
+            onClick={() => setResultDraft(line.result.replace(/s*მ²$/, ''))}
+          >
+            {line.result} <Icon name="pencil" size={12} />
+          </button>
+        ) : (
+          <span className="calc-result">{line.result}</span>
+        )}
       </div>
     </div>
   );

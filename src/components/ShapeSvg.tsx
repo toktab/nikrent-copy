@@ -79,7 +79,7 @@ function ShapeBody({ material: m, strokeWidth, red = false }: { material: Materi
         cy={ph / 2}
         r={(Math.min(pw, ph) / 2) * 0.82}
         px={strokeWidth}
-        label="40"
+        label={isHalfHeadPart(m) ? '40' : '20'}
         head={isHalfHeadPart(m) ? 'half' : 'full'}
       />
     );

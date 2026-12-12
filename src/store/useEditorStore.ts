@@ -27,7 +27,7 @@ import type { LineSpan } from '../lib/span';
 import { alignPieces, gridAnchor } from '../lib/gridAlign';
 import { EVERY_KIND, KIND_KEYS, normalizeKindsOn, type KindKey, type KindsOn } from '../lib/boltKinds';
 import { sanitizeMaterial, type ParsedLayout } from '../lib/catalogFile';
-import { columnTypeId, freshTemplateInstances } from '../lib/templates';
+import { columnTypeId, freshTemplateInstances, type Template } from '../lib/templates';
 import { freshGroupOf, settleFor } from '../lib/fresh';
 import {
   clampZoom,
@@ -112,6 +112,7 @@ import {
   type ObjectVisibility,
 } from '../lib/objectVisibility';
 import { materializeBolts, replacePieces, type SelectTarget } from '../lib/replace';
+import { autoBolts, claimAutoBolts, claimMoved, rememberGone, structureKey } from '../lib/autoBolts';
 import { choiceFromVariant, type Variant } from '../lib/fillOptions';
 import { DEFAULT_LAYOUT_FILTERS, EDITOR_LAYOUT_FILTERS, normalizeLayoutFilters, type LayoutFilters } from '../lib/layoutSolver';
 import {
@@ -191,6 +192,31 @@ const DRAG_THRESHOLD_PX = 3;
  * without touching it; twelve pixels leaves plenty of room to mean it.
  */
 const EDGE_SNAP_PX = 12;
+/**
+ * The three ways a დგარი is actually used (the user, 2026-12-12). Every part
+ * can still be put down on its own from the list; these are the sets.
+ */
+export type PostKit = 'full' | '100' | '200';
+export const POST_KITS: Record<PostKit, { name: string; parts: string[] }> = {
+  full: { name: 'დგარი სრული', parts: ['post-base', 'post-100', 'post-200', 'post-head', 'post-head'] },
+  '100': { name: 'დგარი 100-იანით', parts: ['post-base', 'post-100', 'post-head'] },
+  '200': { name: 'დგარი 200-იანით', parts: ['post-base', 'post-200', 'post-head'] },
+};
+
+/** The persisted state's version - see migratePersisted. */
+/** The persisted state's version - see . */
+const PERSIST_VERSION = 7;
+
+/** Every ჭანჭიკი eye off: how a device starts (the user, 2026-12-12). */
+const BOLT_EYES_HIDDEN = {
+  boltsShown: Object.fromEntries(Object.keys(ALL_BOLT_KINDS).map((k) => [k, false])) as unknown as typeof ALL_BOLT_KINDS,
+  walersShown: false,
+  cornerConnectorsShown: false,
+  halfHeadShown: false,
+  fullHeadShown: false,
+  innerConnectorsShown: false,
+  smallNutsShown: false,
+};
 
 /** The pieces a rule just put down, tagged as the rule's (Piece.byRule) - not by hand. */
 function byRuleAdded(r: { pieces: Piece[]; added: string[] }): Piece[] {
@@ -301,6 +327,8 @@ const RETIRED_BUILTINS: Record<string, string> = {
   'rod-40-full-head': 'corner-connector-40',
   // The waler's own 40 სმ rod is that same part (the user, 2026-11-08).
   'waler-rod-40': 'corner-connector-40',
+  // There is no 90 სმ შტირი (the user, 2026-12-12): its pieces take the 100.
+  'rod-90': 'rod-100',
 };
 
 /**
@@ -336,12 +364,18 @@ const BUILTIN_RENAMES: Array<{ id: string; from: string; to: string }> = [
   // Back to the parts they are (2026-12-05): the თავი is an object of its own now.
   { id: 'post-100', from: 'დგარი და თავი - პატარა (150 / 90)', to: 'დგარი 100' },
   { id: 'post-200', from: 'დგარი და თავი - დიდი (300)', to: 'დგარი 200' },
+  // The whole-head one is a 20 სმ (the user, 2026-12-12).
+  {
+    id: 'corner-connector-40',
+    from: 'კონექტორი 40 სმ მთლიანი თავით (წაჭრის გარეშე)',
+    to: 'კონექტორი 20 სმ მთლიანი თავით (წაჭრის გარეშე)',
+  },
   { id: 'acc-latch-adjustable', from: 'ჩამკეტი რეგულირებადი', to: 'ნიანგი (ჩამკეტი რეგულირებადი)' },
   // Not შტირი at all - კონექტორები (the user, 2026-11-16).
   {
     id: 'corner-connector-40',
     from: 'შტირი 40 სმ მთლიანი თავით (წაჭრის გარეშე)',
-    to: 'კონექტორი 40 სმ მთლიანი თავით (წაჭრის გარეშე)',
+    to: 'კონექტორი 20 სმ მთლიანი თავით (წაჭრის გარეშე)',
   },
   {
     id: 'rod-40-half-head',
@@ -354,7 +388,7 @@ const BUILTIN_RENAMES: Array<{ id: string; from: string; to: string }> = [
 function fixFullHead40(materials: Material[]): void {
   const m = materials.find((x) => x.id === 'corner-connector-40');
   if (!m || !m.builtin || m.name !== 'კუთხის კონექტორი 40სმ') return;
-  m.name = 'კონექტორი 40 სმ მთლიანი თავით (წაჭრის გარეშე)';
+  m.name = 'კონექტორი 20 სმ მთლიანი თავით (წაჭრის გარეშე)';
   m.category = 'acc';
   m.w = 8;
   m.h = 8;
@@ -521,6 +555,12 @@ export interface EditorState {
   smallNutsShown: boolean;
   /** which kinds of thing the plan draws - see `ObjectVisibility` */
   objectVisibility: ObjectVisibility;
+  /**
+   * A შაბლონი being edited: its pieces sit on a temporary drawing of their
+   * own, drawn like any other, until შენახვა or გაუქმება hands the user back
+   * to the drawing they came from. Never persisted.
+   */
+  templateEdit: { templateId: string; name: string; docId: string; returnDocId: string } | null;
   /** the thickness every panel and ჩაკერება is drawn at, cm - see `setPanelDepthOverride` */
   panelDepth: number;
   /**
@@ -680,6 +720,8 @@ export interface EditorState {
   addPiece: (materialId: string, worldX: number, worldY: number, worldZ?: number, rot?: number) => void;
   /** mark the selected pieces as placed by hand (false) or by the fill (true) - see `Piece.auto` */
   setSelectedAuto: (auto: boolean) => void;
+  /** a template's unseen parts: kept and counted, not drawn when dropped (Piece.hidden) */
+  setSelectedHidden: (hidden: boolean) => void;
   setDraggingMaterial: (materialId: string | null) => void;
   beginDrag: () => void;
   /**
@@ -797,6 +839,10 @@ export interface EditorState {
   setDocumentStatus: (id: string, status: DrawingStatus) => void;
   duplicateDocument: (id: string) => void;
   deleteDocument: (id: string) => void;
+  /** open a template on a temporary drawing to edit it like a drawing */
+  startTemplateEdit: (t: Template) => void;
+  /** leave template editing: back to the drawing it came from, the temporary one gone */
+  endTemplateEdit: () => void;
   setTitleBlock: (patch: Partial<Pick<DrawingDoc, 'projectName' | 'revision' | 'scale'>>) => void;
   /** the open drawing's own details - see `DrawingInfo` */
   setDrawingInfo: (patch: Partial<DrawingInfo>) => void;
@@ -880,6 +926,8 @@ export interface EditorState {
   placeLatchStack: (materialId: string, spot: LatchSpot) => void;
   /** ჭანჭიკები -> ავტომატურად თავიდან დასმა: the kinds asked, back where the rule puts them. */
   resetBolts: (kinds?: Partial<KindsOn>) => void;
+  /** The automatic ჭანჭიკები pass's result - no undo step of its own (lib/autoBolts.ts). */
+  applyAutoBolts: (pieces: Piece[]) => void;
   /**
    * Switch one ჭანჭიკი kind wholly on or off on the open drawing - counted and
    * drawn, or neither (lib/boltKinds.ts). Off takes away what of it was placed.
@@ -914,7 +962,8 @@ export interface EditorState {
   /** How many each selected mark stands for (Piece.qty); 1 clears it. */
   setSelectedQty: (qty: number) => void;
   /** Put a whole დგარი down at a point: ძირი, 100, 200 and two თავი, as one object. */
-  addPostKit: (x: number, y: number) => void;
+  /** One of the three დგარი sets (POST_KITS), as one object. */
+  addPostKit: (x: number, y: number, kit?: PostKit) => void;
   deleteMaterial: (id: string, cascade: boolean) => void;
   setStock: (id: string, warehouseId: string, quantity: number) => void;
   /** one quantity for every material in one warehouse - the admin's test "500 each" */
@@ -1122,7 +1171,7 @@ const safeStorage = createJSONStorage(() => ({
  * Above `create()` for the same reason as `BUILTIN_SIZE_FIXES`: rehydration
  * calls it while the store is still being built.
  */
-export function migratePersisted(persisted: unknown): Partial<EditorState> {
+export function migratePersisted(persisted: unknown, version = PERSIST_VERSION): Partial<EditorState> {
   type Legacy = Partial<EditorState> & { showDims?: boolean; dimMode?: string };
   const state = persisted as Legacy | undefined;
   if (!state) return {};
@@ -1163,6 +1212,10 @@ export function migratePersisted(persisted: unknown): Partial<EditorState> {
   if (next.inspectorTab !== undefined) {
     next = { ...next, inspectorTab: normalizeInspectorTab(next.inspectorTab) };
   }
+
+  // v7: the ჭანჭიკები are found by themselves now and start hidden - every
+  // eye off once, whatever was on before (the user, 2026-12-12).
+  if (version < 7) next = { ...next, ...BOLT_EYES_HIDDEN };
   return next;
 }
 
@@ -1176,7 +1229,7 @@ export function migratePersisted(persisted: unknown): Partial<EditorState> {
  * away without one.
  */
 export function normalizeInspectorTab(value: unknown): InspectorTab {
-  return value === 'recommend' || value === 'bom' || value === 'inventory' ? value : 'recommend';
+  return value === 'recommend' || value === 'corners' || value === 'bom' || value === 'inventory' ? value : 'recommend';
 }
 
 /** The rules this browser last had, so the counts hold before the server answers. */
@@ -1231,11 +1284,11 @@ export const useEditorStore = create<EditorState>()(
           // Every piece that is new on the drawing - whatever put it there -
           // is "fresh": nothing is worked out for it until the ჭანჭიკები
           // menu's reset (see Piece.fresh). The reset itself is the exception.
-          if (patch.pieces && !boltingNow) {
-            const had = new Set(s.pieces.map((p) => p.id));
-            if (patch.pieces.some((p) => !had.has(p.id) && !p.fresh)) {
-              patch.pieces = patch.pieces.map((p) => (had.has(p.id) || p.fresh ? p : { ...p, fresh: true as const }));
-            }
+          // Not any more (the user, 2026-12-12): everything is worked out as it
+          // is drawn - see lib/autoBolts.ts. An automatic ჭანჭიკი moved or
+          // turned by hand becomes the person's own.
+          if (patch.pieces) {
+            patch.pieces = claimMoved(s.pieces, patch.pieces, new Map(s.materials.map((m) => [m.id, m])));
           }
           return {
             ...syncDoc(s, patch),
@@ -1308,16 +1361,13 @@ export const useEditorStore = create<EditorState>()(
         inspectorOpen: typeof window === 'undefined' || window.innerWidth > 1100,
         inspectorTab: 'bom',
         showGaps: false,
+        // Found by themselves, hidden until their eye is turned on (the user,
+        // 2026-12-12) - see BOLT_EYES_HIDDEN.
         showBolts: true,
-        boltsShown: { ...ALL_BOLT_KINDS },
+        ...BOLT_EYES_HIDDEN,
         materialScale: {},
-        walersShown: true,
-        cornerConnectorsShown: true,
-        halfHeadShown: true,
-        fullHeadShown: true,
-        innerConnectorsShown: true,
-        smallNutsShown: true,
         objectVisibility: normalizeObjectVisibility(undefined),
+        templateEdit: null,
         panelDepth: DEFAULT_PANEL_DEPTH_CM,
         simpleMode: false,
         fillDefaults: { height: 300, includeCorners: true },
@@ -1510,6 +1560,7 @@ export const useEditorStore = create<EditorState>()(
                 .filter((p) => {
                   const m = byId.get(p.materialId);
                   if (!m) return true;
+                  if (p.hidden) return false;
                   const kind = boltKindOf(m);
                   // Nor anything hidden from the plan in პარამეტრები.
                   return kind ? s.boltsShown[kind] : isMaterialShown(s.objectVisibility, m);
@@ -1589,14 +1640,33 @@ export const useEditorStore = create<EditorState>()(
             };
           }),
 
+        setSelectedHidden: (hidden) =>
+          commit((s) => {
+            const picked = new Set(s.selectedIds);
+            return {
+              pieces: s.pieces.map((p) => {
+                if (!picked.has(p.id) || !!p.hidden === hidden) return p;
+                if (hidden) return { ...p, hidden: true as const };
+                const { hidden: _h, ...rest } = p;
+                return rest;
+              }),
+            };
+          }),
+
         setDraggingMaterial: (materialId) => set({ draggingMaterialId: materialId }),
 
         /** Opens an undo step before a drag; the drag itself does not commit. */
         beginDrag: () =>
-          set((s) => ({
-            past: [...s.past, snap(s)].slice(-HISTORY_LIMIT),
-            future: [],
-          })),
+          set((s) => {
+            // A dragged automatic ჭანჭიკი is the person's own from here on.
+            const byId = new Map(s.materials.map((m) => [m.id, m]));
+            const pieces = claimAutoBolts(s.pieces, new Set(s.selectedIds), byId);
+            return {
+              ...(pieces === s.pieces ? {} : syncDoc(s, { pieces })),
+              past: [...s.past, snap(s)].slice(-HISTORY_LIMIT),
+              future: [],
+            };
+          }),
 
         /**
          * Live drag on the surface, whichever view it is showing.
@@ -2139,7 +2209,10 @@ export const useEditorStore = create<EditorState>()(
                 : null;
             if (!pieceIds.size && !sketchIds.size && !measureId) return {};
             return {
-              pieces: pieceIds.size ? s.pieces.filter((p) => !pieceIds.has(p.id)) : s.pieces,
+              // An automatic ჭანჭიკი deleted stays deleted (lib/autoBolts.ts).
+              pieces: pieceIds.size
+                ? rememberGone(s.pieces, pieceIds, new Map(s.materials.map((m) => [m.id, m]))).filter((p) => !pieceIds.has(p.id))
+                : s.pieces,
               sketch: sketchIds.size ? s.sketch.filter((k) => !sketchIds.has(k.id)) : s.sketch,
               measures: measureId ? s.measures.filter((m) => m.id !== measureId) : s.measures,
               selectedIds: [],
@@ -2522,6 +2595,46 @@ export const useEditorStore = create<EditorState>()(
           }),
 
         // ── documents ─────────────────────────────────────────────────────
+        startTemplateEdit: (t) => {
+          const s = get();
+          if (s.templateEdit) return;
+          const returnDocId = s.activeDocId;
+          // Away from the sheet's edge, like a drop; untagged, since these
+          // are the template's own pieces and not one more drop of it.
+          const pieces = t.pieces.map(({ tpl: _t, tplInst: _i, ...p }) => ({ ...p, id: uid(), x: p.x + 200, y: p.y + 200 }));
+          const sketch = (t.sketch ?? []).map((k) => ({
+            ...k,
+            id: uid('sk'),
+            points: k.points.map((pt) => ({ x: pt.x + 200, y: pt.y + 200 })),
+          }));
+          const doc = newDoc(`შაბლონი: ${t.name}`, pieces);
+          doc.sketch = sketch;
+          set({
+            documents: [...s.documents, doc],
+            activeDocId: doc.id,
+            pieces,
+            sketch,
+            measures: [],
+            selectedIds: [],
+            selectedSketchIds: [],
+            selectedSketchPart: null,
+            penPoints: [],
+            measureFirst: null,
+            selectedMeasureId: null,
+            past: [],
+            future: [],
+            templateEdit: { templateId: t.id, name: t.name, docId: doc.id, returnDocId },
+          });
+        },
+
+        endTemplateEdit: () => {
+          const edit = get().templateEdit;
+          if (!edit) return;
+          get().switchDocument(edit.returnDocId);
+          get().deleteDocument(edit.docId);
+          set({ templateEdit: null });
+        },
+
         newDocument: (name) =>
           set((s) => {
             const doc = newDoc(name?.trim() || `ნახაზი ${s.documents.length + 1}`);
@@ -2747,7 +2860,7 @@ export const useEditorStore = create<EditorState>()(
             showLengths: true,
             lengthVisibility: { ...DEFAULT_LENGTH_VISIBILITY },
             showBolts: true,
-            boltsShown: { ...ALL_BOLT_KINDS },
+            ...BOLT_EYES_HIDDEN,
             measureStyle: { ...DEFAULT_MEASURE_STYLE },
           }),
         resetPdfVisibility: () => set({ pdfVisibility: { ...DEFAULT_PDF_VISIBILITY }, pdfScale: 0 }),
@@ -2917,6 +3030,7 @@ export const useEditorStore = create<EditorState>()(
             const stack = rodStack(m, spot, [], uid);
             return { pieces: [...s.pieces, ...stack], selectedIds: stack.map((p) => p.id) };
           }),
+        applyAutoBolts: (pieces) => apply(() => ({ pieces })),
         resetBolts: (kinds) => {
           // Never the ბეტონზე სამაგრი: placed by hand, it is neither taken away nor
           // brought onto the drawing by a reset (the user, 2026-11-07).
@@ -3117,10 +3231,10 @@ export const useEditorStore = create<EditorState>()(
             };
           }),
 
-        addPostKit: (x, y) =>
+        addPostKit: (x, y, kit = 'full') =>
           commit((s) => {
             const has = (id: string) => s.materials.some((m) => m.id === id);
-            const parts = ['post-base', 'post-100', 'post-200', 'post-head', 'post-head'].filter(has);
+            const parts = POST_KITS[kit].parts.filter(has);
             if (!parts.length) return {};
             // One object, like a template drop: picked and moved together.
             const inst = uid('ti');
@@ -3550,11 +3664,11 @@ export const useEditorStore = create<EditorState>()(
       // With a backend, only preferences are kept locally, and under their own
       // key — see PREFS_KEY for why sharing the old one would destroy data.
       name: isConfigured ? PREFS_KEY : STORAGE_KEY,
-      version: 6,
+      version: PERSIST_VERSION,
       storage: safeStorage,
       // v2 stored a single top-level `pieces` array instead of named drawings.
       // `merge` normalises either shape, so migration mostly passes through.
-      migrate: (persisted) => migratePersisted(persisted) as EditorState,
+      migrate: (persisted, version) => migratePersisted(persisted, version) as EditorState,
       /**
        * The persist middleware swallows anything `merge` throws: the store is
        * left on its empty defaults and the next autosave writes those over the
@@ -3817,3 +3931,28 @@ export function useKindsOn(): KindsOn {
   const raw = useEditorStore((s) => s.documents.find((d) => d.id === s.activeDocId)?.info?.bolts);
   return useMemo(() => normalizeKindsOn(raw), [raw]);
 }
+
+/*
+ * The automatic ჭანჭიკები (the user, 2026-12-12; lib/autoBolts.ts): redone a
+ * moment after the panels, fillers or corners of the open drawing change -
+ * after a drag settles, not on every frame of it. Undo lands on a state whose
+ * pieces already match its panels, so a pass after it changes nothing.
+ */
+let autoKey = '';
+let autoTimer: ReturnType<typeof setTimeout> | null = null;
+function runAutoBolts() {
+  autoTimer = null;
+  const s = useEditorStore.getState();
+  const byId = new Map(s.materials.map((m) => [m.id, m]));
+  const pieces = autoBolts(s.pieces, byId, s.materials, s.sketch, uid);
+  if (pieces !== s.pieces) s.applyAutoBolts(pieces);
+}
+useEditorStore.subscribe((s, prev) => {
+  if (s.pieces === prev.pieces && s.materials === prev.materials && s.activeDocId === prev.activeDocId) return;
+  const byId = new Map(s.materials.map((m) => [m.id, m]));
+  const key = s.activeDocId + '#' + s.materials.length + '#' + structureKey(s.pieces, byId);
+  if (key === autoKey) return;
+  autoKey = key;
+  if (autoTimer) clearTimeout(autoTimer);
+  autoTimer = setTimeout(runAutoBolts, 250);
+});

@@ -7086,9 +7086,14 @@ kbd {
   flex: 1;
 }
 
-.palette-kit {
+.palette-kits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 2px 10px 6px;
-  width: calc(100% - 20px);
+}
+.palette-kit {
+  width: 100%;
   justify-content: center;
 }
 
@@ -7382,7 +7387,7 @@ kbd {
 .pdf-values-list { max-height: 42vh; overflow-y: auto; padding: 4px 16px; }
 .pdf-values-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 16px 92px 250px;
+  grid-template-columns: 28px minmax(200px, 1fr) 16px 92px 250px;
   align-items: center;
   gap: 12px;
   padding: 7px 0;
@@ -7408,6 +7413,8 @@ kbd {
 }
 .pdf-values-tag.changed { color: #ffc766; font-weight: 600; }
 .pdf-values-undo { width: 24px; height: 24px; }
+.pdf-values-eye { width: 26px; height: 26px; }
+.pdf-values-row.off .pdf-values-name { opacity: 0.5; text-decoration: line-through; }
 
 /* დათვლა's editable rules (2026-12-06): the green rule is a button that
    turns into a field; each line says ORIGINAL or CHANGED. */
@@ -7695,3 +7702,166 @@ kbd {
   gap: 2px;
   margin: 6px 0 10px;
 }
+
+/* A worked-out ჭანჭიკი kind lit from ძებნა (2026-12-12): drawn even with its
+   eye off, glowing like a found piece. */
+.bolt-lit {
+  filter: drop-shadow(0 0 2px #ff3b81) drop-shadow(0 0 4px #ff3b81);
+  animation: bolt-lit 0.8s ease-in-out 6;
+}
+@keyframes bolt-lit {
+  50% {
+    filter: drop-shadow(0 0 2px #ffe14d) drop-shadow(0 0 5px #ffe14d);
+  }
+}
+.search-menu .menu-item.muted {
+  opacity: 0.55;
+}
+
+/* დათვლა: the count and the result typed over too (2026-12-12). */
+.calc-result-edit {
+  background: transparent;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 2px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calc-result-edit:hover {
+  border-color: var(--line);
+}
+.calc-chip.count.typed {
+  border-color: rgba(112, 166, 245, 0.9);
+  color: #a9c9fa;
+}
+
+/* ── შაბლონები (2026-12-12): cards + preview + contents ───────────── */
+.tpl-browser {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.3fr);
+  gap: 14px;
+  min-height: 340px;
+}
+.tpl-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tpl-search {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line, #3a414b);
+  background: var(--well, #1d2126);
+  color: inherit;
+}
+.tpl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #3a414b);
+  background: var(--panel2);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, transform 0.12s, box-shadow 0.12s;
+}
+.tpl-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.tpl-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.tpl-card.same { outline: 1px dashed #e6b450; outline-offset: 2px; }
+.tpl-card-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-card-meta { font-size: 11px; color: var(--muted); }
+.tpl-preview {
+  display: block;
+  width: 100%;
+  background: #f4f1ea;
+  border-radius: 6px;
+}
+.tpl-preview.small { height: 86px; }
+.tpl-preview.big { height: 220px; }
+.tpl-preview.empty { display: grid; place-items: center; color: #888; }
+.tpl-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line, #3a414b);
+  min-width: 0;
+}
+.tpl-detail-head { display: flex; flex-direction: column; gap: 2px; }
+.tpl-name-input {
+  font-size: 16px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: inherit;
+  padding: 2px 4px;
+}
+.tpl-name-input:hover, .tpl-name-input:focus { border-color: var(--line, #3a414b); }
+.tpl-dims { font-size: 12px; color: var(--muted); padding-left: 5px; }
+.tpl-price { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.tpl-price input { width: 100px; text-align: right; }
+.tpl-sub { margin: 4px 0 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.tpl-contents { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow-y: auto; }
+.tpl-contents li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  font-size: 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line, #3a414b) 50%, transparent);
+}
+.tpl-contents li.off .tpl-c-name, .tpl-contents li.off .tpl-c-count { opacity: 0.45; text-decoration: line-through; }
+.tpl-c-count { font-variant-numeric: tabular-nums; color: var(--muted); }
+.tpl-actions { display: flex; gap: 8px; margin-top: auto; }
+.tpl-actions .btn.primary { flex: 1; }
+.tpl-create { display: grid; grid-template-columns: 160px 1fr; gap: 12px; align-items: start; }
+.tpl-create-form { display: flex; flex-direction: column; gap: 6px; }
+.tpl-warn {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #e6b450 18%, transparent);
+  border: 1px solid #e6b450;
+  font-size: 13px;
+}
+.tpl-total { margin-right: auto; font-size: 13px; }
+.tpl-edit-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  border-bottom: 1px solid var(--accent);
+  font-size: 13px;
+}
+.tpl-edit-bar > span { margin-right: auto; }
+.piece-unseen { opacity: 0.35; }
+.piece-unseen .piece { outline: 1px dashed var(--muted); }
+/* Corner to corner, in line (pic 6, 2026-12-12). */
+.contact-corner-touch {
+  fill: #22c55e;
+  stroke: #fff;
+  stroke-width: 1;
+}
+.contact-corner-near {
+  fill: #ef4444;
+  stroke: #fff;
+  stroke-width: 1;
+}
+/* კუთხეები tab (2026-12-12) */
+.corners-panel { display: flex; flex-direction: column; gap: 8px; }
+.corner-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.corners-panel .pen-face { flex-wrap: wrap; }

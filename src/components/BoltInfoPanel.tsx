@@ -56,8 +56,8 @@ function thisOneLines(
     if (isRod(m)) {
       const spot = rodSpotOf(first, m, pieces, byId);
       if (spot?.wall !== undefined) {
-        const want = rodLengthForWall(spot.wall);
-        out.push(`კედლის სისქე ${Math.round(spot.wall)} სმ - საჭიროა ${want} სმ-იანი${Math.abs(Math.max(m.w, m.h) - want) > 0.5 ? ' (ეს სხვა ზომისაა)' : ''}`);
+        const want = rodLengthForWall(spot.wall, spot.walered);
+        out.push(`კედლის სისქე ${Math.round(spot.wall)} სმ - საჭიროა ${want} სმ-იანი${spot.walered ? ' (ვოლერით - ერთი ზომით გრძელი)' : ''}${Math.abs(Math.max(m.w, m.h) - want) > 0.5 ? ' (ეს სხვა ზომისაა)' : ''}`);
       }
     }
     if (m.category === 'waler') {
@@ -91,7 +91,7 @@ function BoltPicture({ id }: { id: BoltInfoId }) {
       return disc('40', 'half');
     case 'fullHead':
     case 'walerRod':
-      return disc('40', 'full');
+      return disc('20', 'full');
     case 'rods':
       return (
         <svg width="160" height="40" viewBox="-80 -20 160 40" aria-hidden="true">

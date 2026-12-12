@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import { pieceContacts, sketchEndContacts } from '../lib/contacts';
+import { cornerContacts, pieceContacts, sketchEndContacts } from '../lib/contacts';
 
 /**
  * Touching, at a glance (the user, 2026-11-16): a green line along every joint
@@ -27,10 +27,16 @@ export function ContactLayer() {
     () => (on ? pieceContacts(pieces, new Map(materials.map((m) => [m.id, m]))) : []),
     [on, pieces, materials],
   );
+  // Corner to corner - in line, but sharing no length (a panel's end over a
+  // შიდა კუთხე across a niche, pic 6).
+  const corners = useMemo(
+    () => (on ? cornerContacts(pieces, new Map(materials.map((m) => [m.id, m]))) : []),
+    [on, pieces, materials],
+  );
   const ends = useMemo(() => (on && showSketch ? sketchEndContacts(sketch) : []), [on, showSketch, sketch]);
 
   // Too far out, a joint is shorter than its own stroke: noise, not help.
-  if (!on || zoom < 0.25 || (!joints.length && !ends.length)) return null;
+  if (!on || zoom < 0.25 || (!joints.length && !ends.length && !corners.length)) return null;
   const sx = (x: number) => x * zoom + panX;
   const sy = (y: number) => y * zoom + panY;
   const w = Math.max(2, Math.min(4, zoom * 2.5));
@@ -59,6 +65,21 @@ export function ContactLayer() {
           </line>
         );
       })}
+      {corners.map((c, i) => (
+        <circle
+          key={`c${i}`}
+          cx={sx(c.x)}
+          cy={sy(c.y)}
+          r={Math.max(3, w * 1.4)}
+          className={c.kind === 'touch' ? 'contact-corner-touch' : 'contact-corner-near'}
+        >
+          <title>
+            {c.kind === 'touch'
+              ? 'კუთხით ემთხვევა - ერთ ხაზზეა'
+              : `${Math.round(c.gap * 10) / 10} სმ-ით აცდენილია`}
+          </title>
+        </circle>
+      ))}
       {ends.map((e, i) => (
         <circle
           key={`e${i}`}

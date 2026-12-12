@@ -1,7 +1,7 @@
 import { keepWheelOffNumber } from '../lib/numberField';
 import { useMemo } from 'react';
 import type { Category, Material } from '../types';
-import { useEditorStore } from '../store/useEditorStore';
+import { POST_KITS, useEditorStore, type PostKit } from '../store/useEditorStore';
 import { ADMIN_ONLY_TITLE, useCanManageCatalog } from '../store/useAuthStore';
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories';
 import { usageByMaterial } from '../lib/bom';
@@ -41,7 +41,7 @@ export function Palette() {
             // Once only (the user, 2026-11-16 - the 40 სმ ones under both
             // ჭანჭიკები and აქსესუარები confused the architect): a ჭანჭიკი
             // lives in the ჭანჭიკები group at the top, not in its category too.
-            !(boltInfoOf(m) !== null || m.category === 'waler') &&
+            !(boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') &&
             (!f || m.name.toLowerCase().includes(f)),
         ),
       }))
@@ -58,8 +58,10 @@ export function Palette() {
   const bolts = useMemo(() => {
     const f = query.trim().toLowerCase();
     // ...and the ვოლერი beams themselves (the user, 2026-11-07: "do it all").
+    // ...and everything that was under აქსესუარები: there is no such title
+    // any more, it is all ჭანჭიკები (the user, 2026-12-12).
     return materials.filter(
-      (m) => (boltInfoOf(m) !== null || m.category === 'waler') && (!f || m.name.toLowerCase().includes(f)),
+      (m) => (boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') && (!f || m.name.toLowerCase().includes(f)),
     );
   }, [materials, query]);
 
@@ -108,21 +110,28 @@ export function Palette() {
               ჭანჭიკები
               <span className="cat-count">{bolts.length}</span>
             </div>
-            {/* The whole დგარი at once - its parts as one object (2026-12-05). */}
-            <button
-              type="button"
-              className="btn small palette-kit"
-              title="ძირი + დგარი 100 + დგარი 200 + 2 თავი - ერთ ობიექტად, ეკრანის შუაში. ნებისმიერ ადგილას დადე და დამალე - ითვლება."
-              onClick={() => {
-                const s = useEditorStore.getState();
-                s.addPostKit(
-                  Math.round((s.stageW / 2 - s.panX) / s.zoom / 5) * 5,
-                  Math.round((s.stageH / 2 - s.panY) / s.zoom / 5) * 5,
-                );
-              }}
-            >
-              <Icon name="plus" size={12} /> დგარი - სრული კომპლექტი
-            </button>
+            {/* The three დგარი sets, each as one object (the user, 2026-12-12):
+                სრული = ძირი + 100 + 200 + 2 თავი; 100-იანით / 200-იანით = ძირი + დგარი + თავი. */}
+            <div className="palette-kits">
+              {(Object.keys(POST_KITS) as PostKit[]).map((kit) => (
+                <button
+                  key={kit}
+                  type="button"
+                  className="btn small palette-kit"
+                  title={`${POST_KITS[kit].parts.map((id) => materials.find((m) => m.id === id)?.name ?? id).join(' + ')} - ერთ ობიექტად, ეკრანის შუაში. ნებისმიერ ადგილას დადე და დამალე - ითვლება.`}
+                  onClick={() => {
+                    const s = useEditorStore.getState();
+                    s.addPostKit(
+                      Math.round((s.stageW / 2 - s.panX) / s.zoom / 5) * 5,
+                      Math.round((s.stageH / 2 - s.panY) / s.zoom / 5) * 5,
+                      kit,
+                    );
+                  }}
+                >
+                  <Icon name="plus" size={12} /> {POST_KITS[kit].name}
+                </button>
+              ))}
+            </div>
             {bolts.map((m) => (
               <PaletteRow key={`bolt:${m.id}`} material={m} used={used.get(m.id) ?? 0} simple={simple} />
             ))}

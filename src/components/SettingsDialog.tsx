@@ -269,7 +269,7 @@ function FullHeadSwitch() {
         }}
       />
       <span>
-        კონექტორი 40 სმ მთლიანი თავით ნახაზზე <span className="menu-note">- გამოთვლილი: შიდა კუთხის ფეხთან</span>
+        კონექტორი 20 სმ მთლიანი თავით ნახაზზე <span className="menu-note">- გამოთვლილი: შიდა კუთხის ფეხთან</span>
       </span>
     </label>
   );

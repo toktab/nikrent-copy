@@ -52,6 +52,37 @@ import { PdfValuesTable } from './PdfValuesTable';
 
 type Tab = 'pdf' | 'json';
 
+/** What the ჭანჭიკები menu's eyes show now, as the PDF's switches. */
+export function boltEyesForPdf(s: {
+  showBolts: boolean;
+  boltsShown: Partial<Record<string, boolean>> | { [k in keyof PdfVisibility]?: boolean };
+  walersShown: boolean;
+  cornerConnectorsShown: boolean;
+  halfHeadShown: boolean;
+  fullHeadShown: boolean;
+  innerConnectorsShown: boolean;
+  smallNutsShown: boolean;
+}): Partial<PdfVisibility> {
+  const on = (v: boolean) => s.showBolts && v;
+  const b = s.boltsShown;
+  return {
+    connectors: on(!!b.connectors),
+    cornerConnectors: on(s.cornerConnectorsShown),
+    innerConnectors: on(s.innerConnectorsShown),
+    rods: on(!!b.rods),
+    nuts: on(!!b.nuts),
+    latches: on(!!b.latches),
+    holders: on(!!b.holders),
+    crocodiles: on(!!b.crocodiles),
+    frogs: on(!!b.frogs),
+    props: on(!!b.props),
+    walers: on(s.walersShown),
+    halfHead: on(s.halfHeadShown),
+    fullHead: on(s.fullHeadShown),
+    smallNuts: on(s.smallNutsShown),
+  };
+}
+
 /** About 90 dpi: enough to judge the sheet and read its key, quick enough to redraw on every tick. */
 const PREVIEW_PX_PER_MM = 3.5;
 const PREVIEW_DELAY_MS = 150;
@@ -93,6 +124,13 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
   const json = useEditorStore((s) => s.jsonExport);
   const resetPdfVisibility = useEditorStore((s) => s.resetPdfVisibility);
   const resetJsonExport = useEditorStore((s) => s.resetJsonExport);
+
+  // The ჭანჭიკები eyes on screen are the PDF's to start from (the user,
+  // 2026-12-12): copied in each time the window opens, still changeable here.
+  useEffect(() => {
+    const s = useEditorStore.getState();
+    s.setPdfVisibility(boltEyesForPdf(s));
+  }, []);
 
   const activeDoc = documents.find((d) => d.id === activeDocId);
   // The live mirrors, not the stored copy, so the export holds exactly what is
@@ -213,6 +251,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
 
   // The "Name = value" table of what the PDF prints, open above the switches (the user, 2026-12-05).
   const [valuesOpen, setValuesOpen] = useState(false);
+  const [objectsOpen, setObjectsOpen] = useState(false);
 
   const onJson = () => {
     if (!doc) return;
@@ -236,6 +275,18 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
           <button className="btn" onClick={tab === 'pdf' ? resetPdfVisibility : resetJsonExport}>
             ნაგულისხმევი
           </button>
+          {/* Every object's amount and whether it is on the sheet, in one window
+              of its own (the user, 2026-12-12). */}
+          {tab === 'pdf' && (
+            <button
+              className="btn"
+              disabled={!doc}
+              title="თითო ობიექტის რაოდენობა (ორიგინალი გვერდით) და ჩანს თუ არა PDF-ზე"
+              onClick={() => setObjectsOpen(true)}
+            >
+              <Icon name="sliders" size={14} /> ობიექტები - რაოდენობა და ხილვადობა
+            </button>
+          )}
           <span className="flex-spacer" />
           <button className="btn" onClick={closeDialog}>
             გაუქმება
@@ -299,6 +350,23 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
       </div>
 
       {doc && tab === 'pdf' && valuesOpen && <PdfValuesTable />}
+      {doc && objectsOpen && (
+        <Modal
+          title="ობიექტები - რაოდენობა და ხილვადობა PDF-ში"
+          wide
+          onClose={() => setObjectsOpen(false)}
+          footer={
+            <button className="btn primary" onClick={() => setObjectsOpen(false)}>
+              მზადაა
+            </button>
+          }
+        >
+          <p className="hint-note" style={{ marginTop: 0 }}>
+            რაოდენობა ხელით შეცვალე - გვერდით ჩანს, რამდენი დაითვალა პროგრამამ. თვალი - ჩანს თუ არა ეს ობიექტი PDF-ის ნახაზზე (სიაში მაინც ითვლება).
+          </p>
+          <PdfValuesTable />
+        </Modal>
+      )}
       {doc && (tab === 'pdf' ? <PdfPanel doc={doc} counts={counts} /> : <JsonPanel file={file} counts={counts} />)}
     </Modal>
   );
@@ -454,6 +522,18 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
                 <option value="inside">პანელზე - ყოველთვის შიგნით</option>
                 <option value="beside">პანელის გვერდით - ხაზით</option>
                 <option value="labels">ასოებით - A, B … შიგნით, ზომები ცალკე გვერდზე</option>
+                <option value="runs">მონაკვეთებით - a, b … მთელ მონაკვეთზე, „4 x a = 2.1 = 30 x 1 + 90 x 1“</option>
+              </select>
+            </label>
+            {/* Waler sizes: in the key only, or on the plan too (the user, 2026-12-12). */}
+            <label>
+              <span>ვოლერის ზომა</span>
+              <select
+                value={pdfSizes.walerSizes}
+                onChange={(e) => setPdfSizes({ walerSizes: e.target.value as typeof pdfSizes.walerSizes })}
+              >
+                <option value="legend">მხოლოდ პირობით აღნიშვნებში</option>
+                <option value="plan">ნახაზზეც, თითო ვოლერთან</option>
               </select>
             </label>
             <label>
@@ -633,7 +713,7 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
                 disabledWhy={boltWhy(worked.halfHead ?? 0)}
               />
               <Check
-                label="კონექტორი 40 სმ მთლიანი თავით"
+                label="კონექტორი 20 სმ მთლიანი თავით"
                 note="შიდა კუთხის ფეხთან"
                 count={worked.fullHead ?? 0}
                 checked={vis.fullHead}

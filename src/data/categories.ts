@@ -15,7 +15,8 @@ export const CATEGORIES: Record<Category, CategoryDef> = {
   post: { name: 'დგარები', color: '#b48ead' },
   filler: { name: 'ჩაკერებები', color: '#e0b872' },
   rod: { name: 'ჭანჭიკები / შტირები', color: '#d98880' },
-  acc: { name: 'აქსესუარები', color: '#8fa1ad' },
+  // Was აქსესუარები: everything in it is a ჭანჭიკი to the user (2026-12-12).
+  acc: { name: 'ჭანჭიკები', color: '#8fa1ad' },
 };
 
 /** Display order of the categories in every panel/list. */

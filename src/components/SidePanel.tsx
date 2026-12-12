@@ -5,6 +5,7 @@ import { DetailsPanel } from './DetailsPanel';
 import { BomPanel } from './BomPanel';
 import { InventoryPanel } from './InventoryPanel';
 import { RecommendPanel } from './RecommendPanel';
+import { CornersPanel } from './CornersPanel';
 import { BoltInfoPanel } from './BoltInfoPanel';
 import { Icon } from './Icon';
 
@@ -29,7 +30,7 @@ export function SidePanel() {
 
   // Simple mode keeps the one view the drawing is worked in; the bill of
   // materials and the stock stay a click away in full mode.
-  const shown = simple ? 'recommend' : tab;
+  const shown = simple ? (tab === 'corners' ? 'corners' : 'recommend') : tab;
 
   return (
     <aside className="inspector">
@@ -52,6 +53,15 @@ export function SidePanel() {
         >
           რეკომენდაცია
           {selected > 0 && <span className="tab-badge sel">{selected}</span>}
+        </button>
+        <button
+          className={shown === 'corners' ? 'tab active' : 'tab'}
+          role="tab"
+          aria-selected={shown === 'corners'}
+          onClick={() => setTab('corners')}
+          title="კუთხეების შევსება - თითო კუთხე, თავისი შემოთავაზებებით"
+        >
+          კუთხეები
         </button>
         {!simple && (
           <>
@@ -78,6 +88,7 @@ export function SidePanel() {
 
       <div className="tab-body">
         {shown === 'recommend' && <SelectionTab />}
+        {shown === 'corners' && <CornersPanel />}
         {shown === 'bom' && <BomPanel />}
         {shown === 'inventory' && <InventoryPanel />}
       </div>

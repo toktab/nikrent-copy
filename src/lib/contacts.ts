@@ -168,3 +168,63 @@ export function onPieceEdge(pt: { x: number; y: number }, pieces: Piece[], byId:
   }
   return false;
 }
+
+/**
+ * Where two face pieces meet corner to corner - one's end exactly in line with
+ * the other's side, touching at a point and sharing no length.
+ *
+ * The user (2026-12-12, pic 6): a 90*300 across the mouth of a niche, its
+ * two ends exactly over the two შიდა კუთხე below, showed nothing - the joint
+ * test wants a shared stretch, and corner to corner there is none. These are
+ * marked with a dot: green when the edges are in line, red when one is a few
+ * cm off and the pieces were meant to line up.
+ */
+export function cornerContacts(pieces: Piece[], byId: Map<string, Material>): EndContact[] {
+  const boxes: Rect[] = [];
+  for (const p of pieces) {
+    const m = byId.get(p.materialId);
+    if (!m || !isFace(m) || !squareOn(p)) continue;
+    boxes.push(pieceBounds(p, m));
+  }
+  const out: EndContact[] = [];
+  const seen = new Set<string>();
+  const push = (x: number, y: number, off: number) => {
+    const key = `${Math.round(x * 2)}:${Math.round(y * 2)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ x, y, kind: off <= TOUCH_CM ? 'touch' : 'near', gap: off });
+  };
+  const order = boxes.map((_, i) => i).sort((a, b) => boxes[a].x - boxes[b].x);
+  for (let oi = 0; oi < order.length; oi++) {
+    const a = boxes[order[oi]];
+    for (let oj = oi + 1; oj < order.length; oj++) {
+      const b = boxes[order[oj]];
+      if (b.x > a.x + a.w + NEAR_CM) break;
+      // A real joint (a shared stretch) is pieceContacts' business.
+      if (contactBetween(a, b)) continue;
+      for (const [t, d] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        // d right under t (or over it - the pair is tried both ways).
+        if (Math.abs(d.y - (t.y + t.h)) <= TOUCH_CM) {
+          const y = t.y + t.h;
+          // t's right end over d's left side, or t's left end over d's right side.
+          const r = d.x - (t.x + t.w);
+          if (r >= -TOUCH_CM && r <= NEAR_CM) push(t.x + t.w + Math.max(0, r) / 2, y, Math.max(0, r));
+          const l = t.x - (d.x + d.w);
+          if (l >= -TOUCH_CM && l <= NEAR_CM) push(t.x - Math.max(0, l) / 2, y, Math.max(0, l));
+        }
+        // d right of t, corner to corner up or down.
+        if (Math.abs(d.x - (t.x + t.w)) <= TOUCH_CM) {
+          const x = t.x + t.w;
+          const dn = d.y - (t.y + t.h);
+          if (dn >= -TOUCH_CM && dn <= NEAR_CM) push(x, t.y + t.h + Math.max(0, dn) / 2, Math.max(0, dn));
+          const up = t.y - (d.y + d.h);
+          if (up >= -TOUCH_CM && up <= NEAR_CM) push(x, t.y - Math.max(0, up) / 2, Math.max(0, up));
+        }
+      }
+    }
+  }
+  return out;
+}

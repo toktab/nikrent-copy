@@ -95,6 +95,8 @@ export function materializeBolts(
   kind: BoltKindName,
   newId: () => string,
   sketch: SketchPath[] = [],
+  /** close each connector spot it fills (see `withBoltOff`) - not for the automatic pass, which redoes them */
+  markOff = true,
 ): { pieces: Piece[]; added: string[] } {
   let out = pieces;
   const made: Piece[] = [];
@@ -102,7 +104,7 @@ export function materializeBolts(
     const m = connectorMaterial(materials);
     if (m) {
       for (const b of openBolts(pieces, byId)) {
-        out = withBoltOff(out, b.a, b.b);
+        if (markOff) out = withBoltOff(out, b.a, b.b);
         made.push({ id: newId(), materialId: m.id, x: b.x - planW(m) / 2, y: b.y - planH(m) / 2, rot: 0, z: Math.max(0, b.z) });
       }
     }

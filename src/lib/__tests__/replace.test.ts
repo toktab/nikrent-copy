@@ -22,7 +22,7 @@ const wall = () => [
 describe('what a piece can be replaced with', () => {
   it('is the same ჭანჭიკი kind, or the same catalog category', () => {
     const rods = replacementsFor([mat('rod-60')], SEED_MATERIALS);
-    expect(rods.map((m) => m.id)).toEqual(['rod-60', 'rod-80', 'rod-100', 'rod-150', 'rod-90']);
+    expect(rods.map((m) => m.id)).toEqual(['rod-60', 'rod-80', 'rod-100', 'rod-150']);
     expect(replacementsFor([mat('panel-90x300')], SEED_MATERIALS).every((m) => m.category === 'panel')).toBe(true);
     expect(replaceKindOf(mat('corner-inner-20x20x300'))).toBe('corner:inner');
   });

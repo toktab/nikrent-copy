@@ -553,7 +553,7 @@ const KIND_NAMES: Record<string, string> = {
   latches: 'ჩამკეტი fix',
   walers: 'ვოლერები',
   halfHead: 'კონექტორი 40 სმ ნახევარი თავით',
-  fullHead: 'კონექტორი 40 სმ მთლიანი თავით',
+  fullHead: 'კონექტორი 20 სმ მთლიანი თავით',
   smallNuts: 'ბარაშკა პატარა',
   holders: 'პანელის ბეტონზე სამაგრი',
   crocodiles: 'ნიანგი',

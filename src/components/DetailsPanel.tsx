@@ -50,8 +50,8 @@ export function DetailsPanel() {
         ჯობია მისი შევსება. ელემენტის მონიშნვით - მისი დეტალები.
         <br />
         <br />
-        ცარიელ ადგილას თრევით მონიშნავ რამდენიმეს ერთდროულად. ხაზზე <kbd>Shift</kbd> +
-        დაწკაპუნება მონიშნავს მასთან შეერთებულ ყველა ხაზს; <kbd>Ctrl</kbd> + დაწკაპუნება თითო
+        ცარიელ ადგილას თრევით მონიშნავ რამდენიმეს ერთდროულად. ხაზის მხარეზე <kbd>Shift</kbd> +
+        დაწკაპუნება - რეკომენდაცია მხოლოდ იმ მხარისთვის; <kbd>Shift</kbd> + <kbd>Ctrl</kbd> + დაწკაპუნება - შეერთებული ხაზები და მათზე მდგომი ელემენტები; <kbd>Ctrl</kbd> + დაწკაპუნება თითო
         ხაზს ამატებს ან აკლებს.
       </div>
     );
@@ -118,6 +118,7 @@ export function DetailsPanel() {
           <span className="k" title="რამდენ ცალს ნიშნავს თითო მონიშნული ნიშანი">რაოდენობა (თითო ნიშანი)</span>
           <QtyField pieces={selectedPieces} />
         </div>
+        <UnseenField pieces={selectedPieces} />
         {[...counts.entries()].map(([materialId, n]) => {
           const m = materials.find((x) => x.id === materialId);
           if (!m) return null;
@@ -194,6 +195,7 @@ export function DetailsPanel() {
         </span>
         <QtyField pieces={[piece]} />
       </div>
+      <UnseenField pieces={[piece]} />
       <div className="kv">
         <span className="k">სიმაღლე</span>
         <span>
@@ -831,5 +833,38 @@ function QtyField({ pieces }: { pieces: Array<{ qty?: number }> }) {
       />{' '}
       ც.
     </span>
+  );
+}
+
+/**
+ * While a შაბლონი is being edited: whether a piece shows when the template is
+ * dropped (Piece.hidden). Outside template editing nothing is hidden this way.
+ */
+function UnseenField({ pieces }: { pieces: Array<{ hidden?: true }> }) {
+  const editing = useEditorStore((s) => !!s.templateEdit);
+  const setSelectedHidden = useEditorStore((s) => s.setSelectedHidden);
+  if (!editing) return null;
+  const hidden = pieces.filter((p) => p.hidden).length;
+  return (
+    <div className="kv">
+      <span className="k">შაბლონში</span>
+      <span className="pen-face">
+        <button
+          className={`btn small${hidden === 0 ? ' engaged' : ''}`}
+          aria-pressed={hidden === 0}
+          onClick={() => setSelectedHidden(false)}
+        >
+          ჩანს
+        </button>
+        <button
+          className={`btn small${hidden === pieces.length ? ' engaged' : ''}`}
+          aria-pressed={hidden === pieces.length}
+          onClick={() => setSelectedHidden(true)}
+          title="ჩასმისას არ გამოჩნდება, მაგრამ ითვლება"
+        >
+          უჩინარი
+        </button>
+      </span>
+    </div>
   );
 }

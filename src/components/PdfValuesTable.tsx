@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
+import { boltKindOf } from '../lib/boltMarks';
+import type { Material } from '../types';
 import { buildBom } from '../lib/bom';
 import { isCountedPart } from '../lib/quantities';
 import { AmountCell } from './DrawingInfoDialog';
@@ -39,6 +41,25 @@ export function PdfValuesTable() {
   };
   const restoreAll = () => setDrawingInfo({ qtyOverrides: {} });
 
+  // Seen on the PDF sheet or not (the user, 2026-12-12). A ჭანჭიკი is shown by
+  // its kind - the PDF's own switch for it, which the screen's eye starts it
+  // at; anything else by this drawing's pdfHidden list.
+  const pdfHidden = documents.find((d) => d.id === activeDocId)?.info?.pdfHidden ?? [];
+  const vis = useEditorStore((s) => s.pdfVisibility);
+  const setPdfVisibility = useEditorStore((s) => s.setPdfVisibility);
+  const shownOnPdf = (m: Material) => {
+    const kind = boltKindOf(m);
+    return kind ? vis[kind] : !pdfHidden.includes(m.id);
+  };
+  const toggleShown = (m: Material) => {
+    const kind = boltKindOf(m);
+    if (kind === 'connectors') {
+      const v = !vis.connectors;
+      setPdfVisibility({ connectors: v, cornerConnectors: v, innerConnectors: v });
+    } else if (kind) setPdfVisibility({ [kind]: !vis[kind] });
+    else setDrawingInfo({ pdfHidden: pdfHidden.includes(m.id) ? pdfHidden.filter((id) => id !== m.id) : [...pdfHidden, m.id] });
+  };
+
   return (
     <div className="pdf-values">
       <div className="pdf-values-head">
@@ -60,7 +81,16 @@ export function PdfValuesTable() {
           const changed = row.counted !== undefined;
           const original = row.counted ?? row.used;
           return (
-            <div className={`pdf-values-row${changed ? ' changed' : ''}`} key={row.material.id}>
+            <div className={`pdf-values-row${changed ? ' changed' : ''}${shownOnPdf(row.material) ? '' : ' off'}`} key={row.material.id}>
+              <button
+                type="button"
+                className="btn icon pdf-values-eye"
+                onClick={() => toggleShown(row.material)}
+                title={shownOnPdf(row.material) ? 'ჩანს PDF-ის ნახაზზე - დამალვა (სიაში მაინც ითვლება)' : 'დამალულია PDF-ის ნახაზზე - ჩვენება'}
+                aria-label={shownOnPdf(row.material) ? 'დამალვა' : 'ჩვენება'}
+              >
+                <Icon name={shownOnPdf(row.material) ? 'eye' : 'eye-off'} size={13} />
+              </button>
               <span className="pdf-values-name">
                 {row.material.name}
                 <span className="pdf-values-group">{group}</span>

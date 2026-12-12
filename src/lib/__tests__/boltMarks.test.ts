@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boltGroups, boltKindOf, boltTotals, groupsText, markedRodLength, normalizeBoltKinds, planMarks } from '../boltMarks';
-import { connectorCount, latchCount, nutCount, resetBolts, rodCount } from '../bolts';
+import { connectorCount, latchCount, nutCount, resetBolts, rodCount, rodLengthForWall } from '../bolts';
 import { normalizeKindsOn } from '../boltKinds';
 import { DEFAULT_PDF_VISIBILITY, normalizePdfVisibility } from '../dimensions';
 import { SEED_MATERIALS } from '../../data/seedCatalog';
@@ -44,9 +44,17 @@ describe('planMarks - what the plan and the printed sheet draw', () => {
 
   it('draws a worked-out rod as long as the catalog rod that would go there - by the wall thickness', () => {
     const [rod] = planMarks(wall(), byId).rods;
-    // 0-20 cm of concrete a 60, 20-40 a 90, more a 100 (the user, 2026-11-16).
-    const want = rod.wall! <= 20 ? 60 : rod.wall! <= 40 ? 90 : 100;
+    // 0-20 cm of concrete a 60, 20-40 an 80 (there is no 90 - the user,
+    // 2026-12-12), more a 100.
+    const want = rod.wall! <= 20 ? 60 : rod.wall! <= 40 ? 80 : 100;
     expect(markedRodLength(SEED_MATERIALS, rod)).toBe(want);
+  });
+
+  it('takes the next rod up where a panel has a waler - it stands 8 cm off the face (the user, 2026-12-12)', () => {
+    expect(rodLengthForWall(20)).toBe(60);
+    expect(rodLengthForWall(20, true)).toBe(80);
+    expect(rodLengthForWall(40, true)).toBe(100);
+    expect(rodLengthForWall(60, true)).toBe(150);
   });
 });
 

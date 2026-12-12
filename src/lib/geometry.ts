@@ -344,7 +344,7 @@ export function isConnector(m: Material): boolean {
   // Not a 40 სმ one: those are the 40 სმ heads (კონექტორი 40 სმ მთლიანი /
   // ნახევარი თავით), not the 25 სმ connector. "40 სმ" with its space too -
   // the old pattern only caught "40სმ".
-  return m.name.includes('კონექტორ') && !isLinear(m) && !/40\s?სმ/.test(m.name);
+  return m.name.includes('კონექტორ') && !isLinear(m) && !/(20|40)\s?სმ/.test(m.name);
 }
 
 /** A ქანჩი + დისკო - the nut and washer on a შტირი end; see `lib/bolts.ts`. */

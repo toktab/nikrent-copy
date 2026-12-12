@@ -48,6 +48,14 @@ export interface ExplainLine {
   rule?: LineRule;
   /** switched off in the area count - shown grey, left out of the total (2026-12-06) */
   off?: boolean;
+  /**
+   * The part an area line counts, and how many the drawing really has - the
+   * count can be typed over for this drawing (DrawingInfo.qtyOverrides, the
+   * user, 2026-12-12: "every value editable there").
+   */
+  materialId?: string;
+  counted?: number;
+  count?: number;
 }
 
 const num = (v: number) => (Math.round(v * 1000) / 1000).toString();
@@ -56,6 +64,7 @@ const num = (v: number) => (Math.round(v * 1000) / 1000).toString();
 export function explainArea(
   pieces: Piece[],
   byId: Map<string, Material>,
+  overrides: Record<string, number> = {},
 ): { lines: ExplainLine[]; total: number } {
   const count = new Map<string, number>();
   for (const p of pieces) {
@@ -65,8 +74,10 @@ export function explainArea(
   }
   const lines: ExplainLine[] = [];
   let total = 0;
-  for (const [id, n] of [...count].sort((a, b) => b[1] - a[1])) {
+  for (const [id, counted] of [...count].sort((a, b) => b[1] - a[1])) {
     const m = byId.get(id)!;
+    const set = overrides[id];
+    const n = typeof set === 'number' && Number.isFinite(set) && set >= 0 ? set : counted;
     const h = m.h / 100;
     const each = ruledAreaM2(m);
     const off = isAreaOff(m.id);
@@ -79,6 +90,9 @@ export function explainArea(
     lines.push({
       name: m.name,
       off,
+      materialId: m.id,
+      counted,
+      count: n,
       factors: [
         {
           text: changed ? (areaRuleText(m.id) ?? num(each)) : `${width} × ${num(h)}`,
@@ -92,7 +106,10 @@ export function explainArea(
         {
           text: `× ${n}`,
           kind: 'count',
-          tip: `ეს ${m.name} ნახაზში სულ ${n}-ია, ამიტომ წერია ${n}`,
+          tip:
+            n === counted
+              ? `ეს ${m.name} ნახაზში სულ ${n}-ია, ამიტომ წერია ${n}`
+              : `ხელით ჩაწერილი რაოდენობა ამ ნახაზისთვის - ${n}. პროგრამამ დაითვალა ${counted}`,
         },
       ],
       result: `${num(sum)} მ²`,
@@ -203,7 +220,7 @@ export function explainAmounts(
   push('კონექტორი 25 სმ - გარე კუთხე', 'connectors', 'cc', on.cornerConnectors ? cc.groups : []);
   push('კონექტორი 25 სმ - შიდა კუთხე', 'connectors', 'inner', on.innerConnectors ? cc.innerGroups : []);
   push('კონექტორი 40 სმ ნახევარი თავით', 'half', 'half', cc.halfGroups);
-  push('კონექტორი 40 სმ მთლიანი თავით', 'full', 'full', fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).groups);
+  push('კონექტორი 20 სმ მთლიანი თავით', 'full', 'full', fullHeadTotals(pieces, byId, { fullHead: true, walers: on.walers }).groups);
   if (on.smallNuts) push('ბარაშკა პატარა', 'small', 'small', smallNutTotals(spots, pieces, byId).groups);
   return { lines };
 }

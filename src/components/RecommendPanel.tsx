@@ -160,10 +160,17 @@ export function RecommendPanel({
             materials,
             // A stretch is filled between what stands either side of it, and
             // all of that stays - the fill of the stretch next door included.
-            pieces: span ? pieces.map((p) => (p.auto ? { ...p, auto: undefined } : p)) : pieces,
+            // A whole side (Shift + click) is the question itself: what the fill
+            // put on it may be replaced, what was placed by hand stays if asked.
+            pieces: span && !span.whole ? pieces.map((p) => (p.auto ? { ...p, auto: undefined } : p)) : pieces,
             free,
             filters: span
-              ? { ...filters, keepPlaced: true, overhangEnds: 'none', useStock: filters.useStock && hasStock }
+              ? {
+                  ...filters,
+                  keepPlaced: span.whole ? filters.keepPlaced : true,
+                  overhangEnds: 'none',
+                  useStock: filters.useStock && hasStock,
+                }
               : { ...filters, useStock: filters.useStock && hasStock },
             sides: span ? { [spanPath(span).id]: span.side } : undefined,
             limit: 8,
@@ -363,8 +370,8 @@ export function RecommendPanel({
       )}
       {span && (
         <div className="alert rec-switch" style={{ margin: 0 }}>
-          არჩეულია მონაკვეთი კუთხიდან კუთხემდე - {span.length} სმ. შეივსება მხოლოდ ის, დანარჩენი ხაზი
-          ხელუხლებელი რჩება.
+          {span.whole ? (span.points.length > 2 ? 'არჩეულია კუთხე' : 'არჩეულია ერთი მხარე') : 'არჩეულია მონაკვეთი კუთხიდან კუთხემდე'} - {span.length} სმ. შეივსება
+          მხოლოდ ის, დანარჩენი ხაზი ხელუხლებელი რჩება.
           {/* Which side the panels go: worked out from the whole drawing, and
               turned by hand where that is wrong (the user, 2026-11-01). */}
           <span className="pen-face" role="group" aria-label="მონაკვეთის მხარე">
