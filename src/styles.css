@@ -7865,3 +7865,14 @@ kbd {
 .corners-panel { display: flex; flex-direction: column; gap: 8px; }
 .corner-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .corners-panel .pen-face { flex-wrap: wrap; }
+/* დგარი kits: a gold square frame round their icon (2026-12-12). */
+.kit-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 2px solid #d4af37;
+  border-radius: 3px;
+  box-shadow: 0 0 4px rgba(212, 175, 55, 0.55);
+  flex: none;
+}
