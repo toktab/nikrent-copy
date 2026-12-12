@@ -192,19 +192,8 @@ const DRAG_THRESHOLD_PX = 3;
  * without touching it; twelve pixels leaves plenty of room to mean it.
  */
 const EDGE_SNAP_PX = 12;
-/**
- * The three ways a დგარი is actually used (the user, 2026-12-12). Every part
- * can still be put down on its own from the list; these are the sets.
- */
-export type PostKit = 'full' | '100' | '200';
-export const POST_KITS: Record<PostKit, { name: string; parts: string[] }> = {
-  full: { name: 'დგარი სრული', parts: ['post-base', 'post-100', 'post-200', 'post-head', 'post-head'] },
-  '100': { name: 'დგარი 100-იანით', parts: ['post-base', 'post-100', 'post-head'] },
-  '200': { name: 'დგარი 200-იანით', parts: ['post-base', 'post-200', 'post-head'] },
-};
 
 /** The persisted state's version - see migratePersisted. */
-/** The persisted state's version - see . */
 const PERSIST_VERSION = 7;
 
 /** Every ჭანჭიკი eye off: how a device starts (the user, 2026-12-12). */
@@ -961,9 +950,6 @@ export interface EditorState {
   setMaterialWeight: (id: string, kg: number) => void;
   /** How many each selected mark stands for (Piece.qty); 1 clears it. */
   setSelectedQty: (qty: number) => void;
-  /** Put a whole დგარი down at a point: ძირი, 100, 200 and two თავი, as one object. */
-  /** One of the three დგარი sets (POST_KITS), as one object. */
-  addPostKit: (x: number, y: number, kit?: PostKit) => void;
   deleteMaterial: (id: string, cascade: boolean) => void;
   setStock: (id: string, warehouseId: string, quantity: number) => void;
   /** one quantity for every material in one warehouse - the admin's test "500 each" */
@@ -3229,24 +3215,6 @@ export const useEditorStore = create<EditorState>()(
                 return { ...p, qty: n };
               }),
             };
-          }),
-
-        addPostKit: (x, y, kit = 'full') =>
-          commit((s) => {
-            const has = (id: string) => s.materials.some((m) => m.id === id);
-            const parts = POST_KITS[kit].parts.filter(has);
-            if (!parts.length) return {};
-            // One object, like a template drop: picked and moved together.
-            const inst = uid('ti');
-            const made: Piece[] = parts.map((materialId, i) => ({
-              id: uid(),
-              materialId,
-              x: x + i * 14,
-              y,
-              rot: 0,
-              tplInst: inst,
-            }));
-            return { pieces: [...s.pieces, ...made], selectedIds: made.map((p) => p.id), selectedSketchIds: [] };
           }),
 
         setMaterialWeight: (id, kg) =>

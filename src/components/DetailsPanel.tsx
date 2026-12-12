@@ -1,3 +1,4 @@
+import { POST_KIT_PARTS } from '../lib/posts';
 import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { ADMIN_ONLY_TITLE, useCanEditDrawings, useCanManageCatalog } from '../store/useAuthStore';
@@ -181,6 +182,13 @@ export function DetailsPanel() {
         <span className="k">დასმულია</span>
         <OriginField pieces={[piece]} />
       </div>
+      {POST_KIT_PARTS[material.id] && (
+        // A დგარი kit is one object; this is what is in it (2026-12-12).
+        <div className="kv">
+          <span className="k">შედგენილობა</span>
+          <span>{POST_KIT_PARTS[material.id].map(([n, c]) => `${n}${c > 1 ? ` × ${c}` : ''}`).join(' + ')}</span>
+        </div>
+      )}
       <div className="kv">
         <span className="k">მარაგი</span>
         <span>{totalStock(material)} ცალი</span>

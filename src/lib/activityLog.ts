@@ -74,7 +74,6 @@ const ACTIONS: Record<string, { label: string; group?: string }> = {
   alignToGrid: { label: 'ბადეზე გასწორება' },
   replaceSelected: { label: 'ელემენტის შეცვლა' },
   setSelectedQty: { label: 'რაოდენობის შეცვლა' },
-  addPostKit: { label: 'დგარის დამატება' },
   // ჭანჭიკები
   takeBolt: { label: 'ჭანჭიკის შეცვლა', group: 'bolt' },
   takeRod: { label: 'შტირის შეცვლა', group: 'bolt' },
