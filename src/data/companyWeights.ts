@@ -22,7 +22,7 @@ export const COMPANY_WEIGHTS: Readonly<Record<string, number>> = {
   'panel-75x300': 82.8,
   'panel-90x300': 94.9,
 
-  'waler-100': 10,
+  'waler-100': 20,
   'waler-120': 12,
   'waler-150': 15,
   'waler-300': 30,
@@ -38,6 +38,10 @@ export const COMPANY_WEIGHTS: Readonly<Record<string, number>> = {
 
   'post-100': 8.5,
   'post-200': 17,
+  // The kits weigh what their parts do (თავი and ძირი have no weight yet).
+  'post-kit-full': 25.5,
+  'post-kit-200': 17,
+  'post-kit-100': 8.5,
 
   'filler-5x150': 7.5,
   'filler-5x300': 15,

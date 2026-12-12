@@ -41,7 +41,7 @@ describe('buildArchitectWorkbook - his column_formulas.xlsx, filled in', () => {
 
   it('names and orders the rows as his workbook does', () => {
     const names = sheet('კონსტრუქცია 1').rows.slice(1).map((r) => r[0]);
-    expect(names).toHaveLength(41);
+    expect(names).toHaveLength(44);
     expect(names[0]).toBe('Du კოლონის waler 100');
     expect(names).toContain('Du კოლონის პანელი 75*090');
     expect(names).toContain('Du კოლონის შიდა კუთხე 20*20*300 ჯონი');
@@ -76,7 +76,7 @@ describe('buildArchitectWorkbook - his column_formulas.xlsx, filled in', () => {
 
     const total = lastOf(sheet('ჯამი').rows);
     expect(total[0]).toBe('სულ');
-    expect(formula(total[8])).toBe('SUM(I2:I42)');
+    expect(formula(total[8])).toBe('SUM(I2:I45)');
   });
 
   it('works out ნაშთი as yard minus planned, with his formulas', () => {

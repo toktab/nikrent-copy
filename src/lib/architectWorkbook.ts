@@ -45,6 +45,10 @@ const WORKBOOK_ORDER = [
   'corner-outer-300',
   'post-100',
   'post-200',
+  // The three დგარი kits (2026-12-12), with the props.
+  'post-kit-full',
+  'post-kit-200',
+  'post-kit-100',
   'acc-crane-hook',
   'corner-plate',
   'corner-connector',

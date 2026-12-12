@@ -98,7 +98,20 @@ const SEEDS: Seed[] = [
   ['panel-45x090', 'პანელი 45*090', 'panel', 45, 90, 'rect'],
   ['post-base', 'დგარის ძირი', 'post', 20, 20, 'rect'],
   ['post-head', 'დგარის თავი', 'post', 12, 12, 'rect'],
+  // The three დგარი kits (the user, 2026-12-12) - each one object on the plan,
+  // never taken apart: what it is made of is `POST_KIT_PARTS` in posts.ts.
+  ['post-kit-full', 'დგარი სრული', 'post', 10, 300, 'line'],
+  ['post-kit-200', 'დგარი 200-იანით', 'post', 10, 200, 'line'],
+  ['post-kit-100', 'დგარი 100-იანით', 'post', 10, 100, 'line'],
 ];
+
+/**
+ * Colours that are not their category's - as the company's catalog has them
+ * (its export of 2026-12-12, which the user made the built-in default).
+ */
+const SEED_COLORS: Record<string, string> = {
+  'corner-connector-40': '#93c47d',
+};
 
 /** Du panels are always 9 cm thick. */
 export const PANEL_DEPTH_CM = 9;
@@ -143,7 +156,7 @@ export function createSeedMaterials(): Material[] {
     depth: defaultDepth(category, w, h),
     shape,
     ...(leg !== undefined ? { leg } : {}),
-    color: categoryColor(category),
+    color: SEED_COLORS[id] ?? categoryColor(category),
     builtin: true,
     stock: { [DEFAULT_WAREHOUSE.id]: 0 },
     weight: 0,
