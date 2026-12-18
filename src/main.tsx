@@ -8,12 +8,16 @@ import { DataGate } from './components/DataGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalErrorHandlers } from './lib/errorLog';
 import { installActivityLog } from './lib/activityLog';
+import { installVersionWatch } from './lib/appVersion';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useEditorStore } from './store/useEditorStore';
 import './styles.css';
 
 const LogsPage = lazy(() => import('./pages/LogsPage'));
 
 installGlobalErrorHandlers();
+// Notice when a newer deploy is live and this tab's code is out of date.
+installVersionWatch();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root not found');
@@ -34,6 +38,8 @@ if (!isDetectionPage && !isTracePage && !isLogsPage) installActivityLog(useEdito
 createRoot(container).render(
   <StrictMode>
     <ErrorBoundary>
+      {/* Above every page: the login screen and the PDF pages go stale too. */}
+      <UpdateBanner />
       {isDetectionPage ? (
         <DetectionPage />
       ) : isTracePage ? (

@@ -46,6 +46,7 @@ function usePriceSummary(doc: DrawingDoc | null, areaM2: number): PriceSummary |
   const tpl = useTemplatePrices(doc?.pieces ?? []);
   return useMemo(() => (doc ? priceSummary(doc.info?.prices, areaM2, tpl) : null), [doc, areaM2, tpl]);
 }
+import { isChunkLoadError } from '../lib/appVersion';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { PdfValuesTable } from './PdfValuesTable';
@@ -187,7 +188,13 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
       logExport('export_pdf', 'PDF ექსპორტი', result.sheet?.scale);
       closeDialog();
     } catch (e) {
-      setToast(`PDF ვერ შეიქმნა: ${(e as Error).message}`);
+      // An old tab after a deploy: the PDF code is no longer on the server.
+      // Say what fixes it; the update banner is already showing its button.
+      setToast(
+        isChunkLoadError(e)
+          ? 'PDF ვერ შეიქმნა - საიტის ახალი ვერსია გამოვიდა. დააჭირე „განახლება“ ზემოთ და სცადე თავიდან.'
+          : `PDF ვერ შეიქმნა: ${(e as Error).message}`,
+      );
     } finally {
       setBusy(false);
     }
