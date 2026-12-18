@@ -7876,3 +7876,41 @@ kbd {
   box-shadow: 0 0 4px rgba(212, 175, 55, 0.55);
   flex: none;
 }
+
+/* ------------------------------------------------------------- update banner
+   A newer deploy is live and this tab's code is out of date. Floats over
+   everything, open dialogs included, because the dialog that just failed (the
+   PDF export) is usually what is on screen when it appears. Not red: nothing
+   is broken that a refresh does not fix. */
+.update-banner {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.update-text b {
+  color: var(--accent);
+}
+.update-banner .btn {
+  flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+  .update-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
