@@ -66,10 +66,14 @@ export function boltEyesForPdf(s: {
 }): Partial<PdfVisibility> {
   const on = (v: boolean) => s.showBolts && v;
   const b = s.boltsShown;
+  // The three connector kinds are one row and one checkbox here, so one
+  // switch: copied separately, a T-joint eye on and an inside-corner eye off
+  // printed "კონექტორი 25 სმ = 20" while the window counted 85.
+  const connectors = on(!!b.connectors || s.cornerConnectorsShown || s.innerConnectorsShown);
   return {
-    connectors: on(!!b.connectors),
-    cornerConnectors: on(s.cornerConnectorsShown),
-    innerConnectors: on(s.innerConnectorsShown),
+    connectors,
+    cornerConnectors: connectors,
+    innerConnectors: connectors,
     rods: on(!!b.rods),
     nuts: on(!!b.nuts),
     latches: on(!!b.latches),
@@ -148,9 +152,12 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
   );
 
   const bomOn = vis.bomPage && pieces.length > 0;
+  // With the drawing itself, so an amount typed in მონაცემების რედაქტირება
+  // counts here as it does in the list above the price: without it the price
+  // charged 27.90 m² while the list said 32.40.
   const areaM2 = useMemo(
-    () => buildBom(materials, pieces, [], '', bomKinds).totalAreaM2,
-    [materials, pieces, bomKinds],
+    () => buildBom(materials, pieces, doc ? [doc] : [], doc?.id ?? '', bomKinds).totalAreaM2,
+    [materials, pieces, bomKinds, doc],
   );
   const prices = usePriceSummary(doc, areaM2);
   const pricesOn = !!doc?.info?.prices?.show && !!prices && prices.total > 0;
@@ -341,7 +348,7 @@ export function ExportDialog({ tab: initialTab }: { tab: Tab }) {
             className={`btn${valuesOpen ? ' primary' : ''}`}
             aria-pressed={valuesOpen}
             onClick={() => setValuesOpen(!valuesOpen)}
-            title="ყველა რაოდენობა და ტექსტი, რაც PDF-ში ჩაიწერება - აქვე შეცვალე"
+            title="ყველა რაოდენობა, რაც PDF-ში ჩაიწერება - აქვე შეცვალე (ობიექტი, დასახელება და რევიზია - ⋯ > შტამპი…)"
           >
             <Icon name="pencil" size={14} /> მონაცემების რედაქტირება
           </button>
@@ -890,8 +897,8 @@ function PricesSection({ doc }: { doc: DrawingDoc }) {
   const kinds = useKindsOn();
   const prices: DrawingPrices = doc.info?.prices ?? {};
   const areaM2 = useMemo(
-    () => buildBom(materials, doc.pieces, [], '', kinds).totalAreaM2,
-    [materials, doc.pieces, kinds],
+    () => buildBom(materials, doc.pieces, [doc], doc.id, kinds).totalAreaM2,
+    [materials, doc, kinds],
   );
   const tpl = useTemplatePrices(doc.pieces);
   const summary = useMemo(() => priceSummary(prices, areaM2, tpl), [prices, areaM2, tpl]);

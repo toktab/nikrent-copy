@@ -35,6 +35,7 @@ export const ka = {
   'auth.loading': 'იტვირთება…',
   'auth.profileLoading': 'პროფილი იტვირთება…',
   'auth.incompleteAccount': 'ანგარიში არ არის სრული',
+  'auth.serverUnreachable': 'სერვერი მიუწვდომელია',
   'auth.signOut': 'გამოსვლა',
 
   // ── password recovery ──

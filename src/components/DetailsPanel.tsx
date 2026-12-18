@@ -1,4 +1,5 @@
 import { POST_KIT_PARTS } from '../lib/posts';
+import { DRAW_STEP_CM } from '../lib/geometry';
 import { useMemo, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { ADMIN_ONLY_TITLE, useCanEditDrawings, useCanManageCatalog } from '../store/useAuthStore';
@@ -564,8 +565,13 @@ function LegField({
   const value = draft ?? String(Math.round(cm * 10) / 10);
 
   const commit = (raw: string) => {
-    const n = Number(raw.replace(',', '.'));
-    if (Number.isFinite(n) && n > 0) setLegLength(pathId, index, n);
+    const typed = Number(raw.replace(',', '.'));
+    // On the drawing's 5 cm (DRAW_STEP_CM), as everything else is drawn.
+    const n = Math.round(typed / DRAW_STEP_CM) * DRAW_STEP_CM;
+    if (Number.isFinite(n) && n > 0) {
+      setLegLength(pathId, index, n);
+      if (Math.abs(n - typed) > 0.01) useEditorStore.getState().setToast(`${typed} სმ დამრგვალდა ${n} სმ-მდე - ნახაზი 5 სმ-იან ბადეზეა.`);
+    }
     setDraft(null);
   };
 

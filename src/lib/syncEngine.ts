@@ -14,6 +14,7 @@ import {
   reloadDocument,
 } from './repo';
 import { captureError } from './errorLog';
+import { t } from '../i18n';
 import {
   diffSnapshots,
   emptyPlan,
@@ -217,14 +218,28 @@ export async function flush(): Promise<void> {
         documents: sending.documentsUpsert.length,
         stock: sending.stockSet.length,
       });
-      useSyncStore.setState({
-        status: 'error',
-        error: err instanceof Error ? err.message : String(err),
-      });
+      useSyncStore.setState({ status: 'error', error: saveErrorText(err) });
     }
   } finally {
     flushing = false;
   }
+}
+
+/**
+ * What a failed save says to the person. The server's own words where it
+ * gave any (a missing column, a check constraint - the reason to show them at
+ * all), but a request that never reached it comes back from the browser as an
+ * English "TypeError: Failed to fetch" (Chrome), "NetworkError when attempting
+ * to fetch resource" (Firefox) or "Load failed" (Safari), and that is said in
+ * Georgian. The full error still goes to the error log as it was.
+ */
+export function saveErrorText(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const m = raw.toLowerCase();
+  if (m.includes('failed to fetch') || m.includes('networkerror') || m.includes('load failed') || m.includes('network request failed')) {
+    return t('error.network');
+  }
+  return raw;
 }
 
 /** How long signing out waits for the last save before it gives up and asks. */
@@ -312,10 +327,7 @@ export async function discardAndReload(): Promise<void> {
       pendingChanges: false,
     });
   } catch (err) {
-    useSyncStore.setState({
-      status: 'error',
-      error: err instanceof Error ? err.message : String(err),
-    });
+    useSyncStore.setState({ status: 'error', error: saveErrorText(err) });
   }
 }
 

@@ -149,7 +149,17 @@ export function InventoryPanel() {
             onClick={() => {
               const s = useEditorStore.getState();
               const n = s.fillMissingWeights();
-              s.setToast(n ? `წონა ჩაიწერა ${n} კომპონენტს.` : 'ყველა კომპონენტს წონა უკვე აქვს.');
+              // What is still 0 is what the Excel has no figure for - said by
+              // name, since "everything has a weight" was shown with 8 missing.
+              const left = useEditorStore.getState().materials.filter((m) => !(m.weight > 0));
+              const head = n ? `წონა ჩაიწერა ${n} კომპონენტს.` : 'Excel-ში ახალი წონა არ მოიძებნა.';
+              s.setToast(
+                left.length
+                  ? `${head} წონა ჯერ არ აქვს ${left.length}-ს: ${left.slice(0, 6).map((m) => m.name).join(', ')}${left.length > 6 ? '…' : ''} - ჩაწერე ხელით.`
+                  : n
+                    ? head
+                    : 'ყველა კომპონენტს წონა უკვე აქვს.',
+              );
             }}
           >
             წონები (Excel-იდან)

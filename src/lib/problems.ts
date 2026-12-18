@@ -1,6 +1,6 @@
 import type { Material, Piece, SketchPath } from '../types';
 import type { Point } from './sketch';
-import { checkPath, type FaceCheck } from './lengthCheck';
+import { checkPath, strayFacePieces, type FaceCheck } from './lengthCheck';
 import { cornersOnly } from './sketchFill';
 import { pieceBounds, rectsOverlap, type Rect } from './geometry';
 import { contactBetween } from './contacts';
@@ -22,7 +22,7 @@ import type { StockView } from './inventory';
  * the ნაშთი shortfall. Each finding says where it is, so a click can go there.
  */
 
-export type ProblemKind = 'length' | 'overlap' | 'fillers' | 'empty' | 'gap' | 'shortage';
+export type ProblemKind = 'length' | 'stray' | 'overlap' | 'fillers' | 'empty' | 'gap' | 'shortage';
 
 export interface Problem {
   /** stable while the drawing is unchanged, for list keys */
@@ -61,7 +61,7 @@ const NEAR_LINE_CM = 12;
  */
 const MAX_GAP_CM = 100;
 
-const KIND_ORDER: ProblemKind[] = ['length', 'overlap', 'fillers', 'empty', 'gap', 'shortage'];
+const KIND_ORDER: ProblemKind[] = ['length', 'stray', 'overlap', 'fillers', 'empty', 'gap', 'shortage'];
 
 interface Input {
   materials: Material[];
@@ -93,8 +93,10 @@ export function findProblems({ materials, pieces, sketch, view, kinds }: Input):
   const lines = new Map<string, LineStatus>();
 
   // ── ცდომილება, line by line ──
+  const used = new Set<string>();
   sketch.forEach((path, p) => {
     const check = checkPath(path, sketch, pieces, byId);
+    for (const id of check.used ?? []) used.add(id);
     if (!check.orthogonal) {
       lines.set(path.id, 'empty');
       return;
@@ -134,6 +136,31 @@ export function findProblems({ materials, pieces, sketch, view, kinds }: Input):
       }
     });
   });
+
+  // ── pieces left on a line's face that no line counts (the test report,
+  // 2026-12-17): the old side after a flip, the panels past a shortened end ──
+  for (const [pathId, ids] of strayFacePieces(sketch, pieces, byId, used)) {
+    const p = sketch.findIndex((x) => x.id === pathId);
+    const boxes = ids.flatMap((id) => {
+      const piece = pieces.find((x) => x.id === id);
+      const m = piece && byId.get(piece.materialId);
+      return piece && m ? [pieceBounds(piece, m)] : [];
+    });
+    const x0 = Math.min(...boxes.map((b) => b.x));
+    const y0 = Math.min(...boxes.map((b) => b.y));
+    const x1 = Math.max(...boxes.map((b) => b.x + b.w));
+    const y1 = Math.max(...boxes.map((b) => b.y + b.h));
+    problems.push({
+      id: `stray:${pathId}`,
+      kind: 'stray',
+      severity: 'error',
+      title: `ხაზი ${p + 1}`,
+      detail: `${ids.length} ელემენტი ხაზზე არ ითვლება - ხაზის ბოლოს გარეთ ან არასწორ მხარეს დგას. წაშალე ან გადაიტანე`,
+      at: boxes.length ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } : legMid(sketch[p], 0),
+      pathId,
+      pieceIds: ids,
+    });
+  }
 
   // ── pieces on top of each other, course by course ──
   for (const cluster of overlapClusters(pieces, byId)) {

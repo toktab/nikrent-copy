@@ -1,5 +1,6 @@
 import {
   cloneElement,
+  isValidElement,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -57,6 +58,19 @@ export function Menu({ trigger, align = 'left', up = false, children }: MenuProp
         : { ...v, left: Math.max(r.left, 8) },
     );
   }, [open, align, up]);
+
+  // Kept on screen once its width is known: right-aligned under a button near
+  // the left of a narrow window, the ჭანჭიკები menu opened 64 px past the
+  // left edge with its row names cut off (the test report, 2026-12-17).
+  useLayoutEffect(() => {
+    if (!open || !pos || !panel.current) return;
+    const box = panel.current.getBoundingClientRect();
+    if (box.left < 8 && pos.right !== undefined) {
+      setPos({ ...pos, right: undefined, left: 8 });
+    } else if (box.right > window.innerWidth - 8 && pos.left !== undefined && pos.left > 8) {
+      setPos({ ...pos, left: Math.max(8, window.innerWidth - 8 - box.width) });
+    }
+  }, [open, pos]);
 
   // A menu that survives a click elsewhere, Escape, or the window moving under
   // it would be a menu the user has to dismiss on purpose. None of them are
@@ -137,6 +151,41 @@ export function MenuItem({
   title,
 }: ItemProps) {
   const toggle = on !== undefined;
+  const cls = `menu-item${on ? ' on' : ''}${danger ? ' danger' : ''}`;
+  const body = (
+    <>
+      {icon && <Icon name={icon} size={14} />}
+      <span>{children}</span>
+      {(trail || toggle) && (
+        <span className="trail">{trail ?? (on ? <Icon name="check" size={13} /> : null)}</span>
+      )}
+    </>
+  );
+  // A trail that is an element can hold a button of its own (the ჭანჭიკები
+  // rows' eye), and a <button> inside a <button> is invalid HTML - React warns
+  // and browsers may hoist the inner one out. Such a row is a focusable div
+  // that answers Enter / Space like a button does.
+  if (isValidElement(trail) && !disabled) {
+    return (
+      <div
+        className={cls}
+        role={toggle ? 'menuitemcheckbox' : 'menuitem'}
+        aria-checked={toggle ? on : undefined}
+        tabIndex={0}
+        title={title}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick?.();
+          }
+        }}
+      >
+        {body}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -147,11 +196,7 @@ export function MenuItem({
       title={title}
       onClick={onClick}
     >
-      {icon && <Icon name={icon} size={14} />}
-      <span>{children}</span>
-      {(trail || toggle) && (
-        <span className="trail">{trail ?? (on ? <Icon name="check" size={13} /> : null)}</span>
-      )}
+      {body}
     </button>
   );
 }

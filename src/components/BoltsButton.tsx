@@ -353,7 +353,7 @@ export function BoltsButton() {
       </MenuItem>
       <MenuItem
         title="დგარი და თავი: პატარა - 150 / 90-იან პანელზე, დიდი - 300-იანზე. მხოლოდ ხელით - პანელს ეკვრის"
-        trail={<KindTrail groups={groups.props} on={on.props} shown={shown.props} onEye={() => toggleBoltKind('props')} />}
+        trail={<KindTrail groups={groups.props} on={on.props || groups.props.length > 0} shown={shown.props} onEye={() => toggleBoltKind('props')} />}
         onClick={() => toggleBoltKind('props')}
       >
         <span className={`bolts-kind${shown.props ? '' : ' off'}`}>

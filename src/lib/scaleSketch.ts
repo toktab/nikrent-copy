@@ -1,4 +1,5 @@
 import type { MeasureLine, SketchPath } from '../types';
+import { DRAW_STEP_CM } from './geometry';
 
 /**
  * Resizing a whole drawn layout to the size it really is.
@@ -64,16 +65,24 @@ export function scaleFactor(current: number, target: number): number | null {
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
-/** Every point moved away from `origin` by `factor`, to one decimal. */
+/** Every point moved away from `origin` by `factor`, onto the 5 cm grid. */
 export function scaleSketch(paths: SketchPath[], factor: number, origin: Box): SketchPath[] {
   return paths.map((path) => ({
     ...path,
     points: path.points.map((p) => ({
-      x: round1(origin.x + (p.x - origin.x) * factor),
-      y: round1(origin.y + (p.y - origin.y) * factor),
+      x: onGrid(origin.x + (p.x - origin.x) * factor),
+      y: onGrid(origin.y + (p.y - origin.y) * factor),
     })),
   }));
 }
+
+/**
+ * The drawn lines land on the 5 cm the drawing is ruled in (DRAW_STEP_CM):
+ * 400 → 625 used to put corners at 356.3 and 468.8, lengths no one could draw
+ * and the fill then worked from. The same number always rounds the same way,
+ * so corners stay square and joined lines stay joined.
+ */
+const onGrid = (v: number) => Math.round(v / DRAW_STEP_CM) * DRAW_STEP_CM;
 
 /** The same for measured lines: they annotate the drawing and travel with it. */
 export function scaleMeasures(measures: MeasureLine[], factor: number, origin: Box): MeasureLine[] {

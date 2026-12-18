@@ -247,10 +247,12 @@ export function boltGroups(
   return {
     crocodiles: ruleGroups('crocodiles', on.crocodiles ? grouped(clampUnits(isCrocodile)) : []),
     frogs: ruleGroups('frogs', on.frogs ? grouped(clampUnits(isFrog)) : []),
-    // დგარი და თავი: one each, wherever it stands.
+    // დგარი და თავი: one each, wherever it stands. Always counted: the kind
+    // has no rule (AUTO_KINDS keeps it off), so everything here was put down
+    // by hand - gating it on `on.props` showed "დგარი 0 ც." with kits placed.
     props: ruleGroups(
       'props',
-      on.props ? grouped(placed((m) => m.category === 'post').map(({ p }): [string, number] => [p.id, 1])) : [],
+      grouped(placed((m) => m.category === 'post').map(({ p }): [string, number] => [p.id, 1])),
     ),
     connectors: ruleGroups('connectors', on.connectors ? grouped(connectors) : []),
     rods: ruleGroups('rods', on.rods ? grouped(rods) : []),

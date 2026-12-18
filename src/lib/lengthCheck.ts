@@ -75,6 +75,8 @@ export interface PathCheck {
   ok: boolean;
   /** a line at an angle is not checked - nothing in the catalog closes one */
   orthogonal: boolean;
+  /** ids of the pieces this check counted on the line, on the side it read */
+  used?: string[];
 }
 
 interface Leg {
@@ -132,6 +134,8 @@ const endKind = (turn: number | null, side: 1 | -1): EndKind =>
   turn === null || turn === 0 ? 'open' : side * turn > 0 ? 'outside' : 'inside';
 
 interface Standing {
+  /** the piece's id */
+  id: string;
   /** the stretch of face it backs, clipped to the leg */
   from: number;
   to: number;
@@ -186,6 +190,7 @@ function standingOn(leg: Leg, outward: 1 | -1, piece: Piece, m: Material): Stand
           ? `ჩ${width}`
           : String(width);
   return {
+    id: piece.id,
     from: clipFrom,
     to: clipTo,
     cm: along ? to - from : clipTo - clipFrom,
@@ -369,5 +374,66 @@ export function checkPath(
     return { z, faces: checked, ok: checked.every((f) => f.ok) };
   });
 
-  return { courses, ok: courses.every((c) => c.ok), orthogonal: true };
+  return {
+    courses,
+    ok: courses.every((c) => c.ok),
+    orthogonal: true,
+    used: [...new Set(standing.flat().map((s) => s.id))],
+  };
+}
+
+/** How far past a leg's end a flush piece is still read as belonging to it, cm. */
+const STRAY_REACH_CM = 300;
+
+/**
+ * Face pieces standing flush on a drawn line's face - on either side of it, or
+ * along it past its end - that no line's check counts: what a change left
+ * behind. Flip a line's side and refill, and the old panels stay on the side
+ * that is no longer the face; shorten a leg, and the panels past the new end
+ * stand on nothing. Neither shows in the ცდომილება, which reads only the
+ * pieces it counts, so both used to leave the problems list empty.
+ *
+ * `used` is every id some line's `checkPath` counted. A piece far from every
+ * line is not judged: it was put somewhere nothing is drawn, on purpose.
+ */
+export function strayFacePieces(
+  paths: SketchPath[],
+  pieces: Piece[],
+  byId: Map<string, Material>,
+  used: Set<string>,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const legsByPath = paths.filter(isOrthogonal).map((path) => ({ path, legs: legsOf(cornersOnly(path)) }));
+  for (const piece of pieces) {
+    if (used.has(piece.id)) continue;
+    const m = byId.get(piece.materialId);
+    if (!m || !FACE.has(m.category) || !isFace(m)) continue;
+    const r = ((piece.rot % 90) + 90) % 90;
+    if (r > TOL && r < 90 - TOL) continue;
+    const b = pieceBounds(piece, m);
+    for (const { path, legs } of legsByPath) {
+      const hit = legs.some((leg) => {
+        const near = leg.across ? b.y : b.x;
+        const far = leg.across ? b.y + b.h : b.x + b.w;
+        const from = leg.across ? b.x : b.y;
+        const to = leg.across ? b.x + b.w : b.y + b.h;
+        const flush = Math.abs(near - leg.at) <= TOL || Math.abs(far - leg.at) <= TOL;
+        if (!flush || to <= leg.lo - STRAY_REACH_CM || from >= leg.hi + STRAY_REACH_CM) return false;
+        // Wholly past an outside corner and starting right at it, it is the
+        // lap closing the corner (A1): it backs none of this leg, so no check
+        // counts it, and it is meant to be there.
+        const outward: 1 | -1 = (near + far) / 2 > leg.at ? 1 : -1;
+        const side = (outward * leg.normal) as 1 | -1;
+        const depth = planH(m) + TOL;
+        if (endKind(leg.turnHi, side) === 'outside' && from >= leg.hi - TOL && from - leg.hi <= depth) return false;
+        if (endKind(leg.turnLo, side) === 'outside' && to <= leg.lo + TOL && leg.lo - to <= depth) return false;
+        return true;
+      });
+      if (hit) {
+        out.set(path.id, [...(out.get(path.id) ?? []), piece.id]);
+        break;
+      }
+    }
+  }
+  return out;
 }

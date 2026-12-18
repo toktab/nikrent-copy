@@ -10,6 +10,8 @@ import { isLegacyBritania, legacyBritaniaToV1, schemaToSketchPaths } from '../li
 import type { LegacyDetectedDoc } from '../lib/detection/types';
 import { pickFile, readFileAsText } from '../lib/files';
 import { isConfigured } from '../lib/supabase';
+// Counted, not written: the warning said 41 long after there were 51.
+import { SEED_IDS_IN_ORDER } from '../data/seedCatalog';
 import { materialIdsOnServer } from '../lib/repo';
 import { combo, overrideLabel } from '../lib/platform';
 import { ADMIN_ONLY_TITLE, selectIsAdmin, useAuthStore, useCanManageCatalog } from '../store/useAuthStore';
@@ -282,7 +284,7 @@ export function Header() {
       kind: 'confirm',
       title: 'კატალოგის აღდგენა',
       message:
-        'კატალოგი დაუბრუნდება 41 ჩაშენებულ Du მასალას. ყველა დამატებული კომპონენტი და შეყვანილი მარაგი წაიშლება. გავაგრძელო?',
+        `კატალოგი დაუბრუნდება ${SEED_IDS_IN_ORDER.length} ჩაშენებულ Du მასალას. ყველა დამატებული კომპონენტი და შეყვანილი მარაგი წაიშლება. გავაგრძელო?`,
       confirmLabel: 'აღდგენა',
       danger: true,
       onConfirm: () => {
@@ -587,7 +589,7 @@ export function Header() {
                     <MenuItem
                       icon="sheet"
                       disabled={!isAdmin}
-                      title={isAdmin ? 'ყველა მომხმარებლის ყველა მოქმედება, დროით და IP-ით' : ADMIN_ONLY_TITLE}
+                      title={isAdmin ? 'ყველა მომხმარებლის ყველა მოქმედება, დროით და IP-ით' : 'ლოგებს მხოლოდ ადმინისტრატორი ხედავს'}
                       onClick={() => {
                         window.open('/logs', '_blank');
                         close();
