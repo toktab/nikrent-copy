@@ -162,7 +162,16 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
   const innerW = paper.w - MARGIN_MM * 2;
 
   const legend = vis.legend
-    ? legendEntries(doc, byId, vis, content, showSketch, showDimensions, (options.sizes ?? DEFAULT_PDF_SIZES).sizeFormat)
+    ? legendEntries(
+        doc,
+        byId,
+        vis,
+        content,
+        showSketch,
+        showDimensions,
+        (options.sizes ?? DEFAULT_PDF_SIZES).sizeFormat,
+        (options.sizes ?? DEFAULT_PDF_SIZES).sizeMode,
+      )
     : [];
   // The key goes on a page of its own (2026-12-05), not along the sheet's foot.
   const legendLayout = layoutLegend(legend, innerW);
@@ -532,6 +541,7 @@ function legendEntries(
   showSketch: boolean,
   showDimensions: boolean,
   sizeFormat: PdfSizes['sizeFormat'] = 'hw',
+  sizeMode?: PdfSizes['sizeMode'],
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
 
@@ -669,7 +679,9 @@ function legendEntries(
   if (vis.measureLines && (doc.measures ?? []).length) {
     out.push({ icon: { type: 'measure' }, label: 'გაზომვის ხაზი', note: 'სიგრძე, სმ' });
   }
-  if (showDimensions && content.pieces.length && (vis.wall || vis.corner || vis.other)) {
+  // With letters on the plan the sizes are read off the letters' key, so a
+  // "300 × 90 ელემენტის ზომა" row would describe nothing on the sheet.
+  if (showDimensions && sizeMode !== 'labels' && content.pieces.length && (vis.wall || vis.corner || vis.other)) {
     out.push(
       sizeFormat === 'w'
         ? { sample: '90', label: 'ელემენტის ზომა', note: 'სიგანე, სმ' }

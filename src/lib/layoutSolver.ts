@@ -627,6 +627,8 @@ interface FaceFill {
 interface WallFill {
   key: string;
   faces: FaceFill[];
+  /** a wall nothing could close: its faces' length, cm, one course */
+  openCm?: number;
   cost: number;
   pieces: number;
   fillers: number;
@@ -1388,7 +1390,17 @@ function solveHeight(
         const on = !!(mask & (1 << wall.vars.indexOf(corner)));
         return (on ? corners[corner].b.face : corners[corner].a.face) === face;
       };
-      wall.table.set(mask, solveWall(wall.segments, passes, catalog, wall.reference));
+      // R4 is a hard rule (the user, 2026-11-16): one ჩაკერება never against
+      // another. Its weight only ranks such an answer last, and where it is the
+      // only answer (a 15 or 20 cm face: ჩ10 + ჩ5) it came out #1 while the
+      // length check flags it as an error. Dropped: the wall is left open and
+      // the variant says so.
+      wall.table.set(
+        mask,
+        solveWall(wall.segments, passes, catalog, wall.reference).filter(
+          (fill) => !fill.faces.some((f) => f.laid.some((l, i) => l.filler && f.laid[i - 1]?.filler)),
+        ),
+      );
     }
   }
 
@@ -1472,6 +1484,9 @@ function solveHeight(
   const open = (k: number): WallFill => ({
     key: `open${k}`,
     faces: [],
+    // Its faces' length, so the variant reports what is left bare: an empty
+    // answer used to read "0 ელ.", ღია 0 სმ, ranked #1 საუკეთესო.
+    openCm: (walls[k]?.segments ?? []).reduce((sum, seg) => sum + Math.max(0, faces[seg.face].lineHi - faces[seg.face].lineLo), 0),
     cost: WEIGHT.openWall,
     pieces: 0,
     fillers: 0,
@@ -1563,11 +1578,56 @@ export function wallMates(paths: SketchPath[], ids: string[]): string[] {
 
 // ── Entry point ─────────────────────────────────────────────────────────────
 
+const NONE_FIT_STOCK = 'არცერთი ვარიანტი არ ჯდება მარაგში - ნაჩვენებია ყველაზე ახლოს მყოფები.';
+
 /**
  * Fill a selection of lines as one layout and return its best whole-layout
  * variants, best first.
+ *
+ * Stock only judges the answers; it does not steer the search. So where every
+ * answer needs more of some width than is free, the search runs again without
+ * that width, up to three times: with two 90s and a hundred 75s a 900 cm line
+ * was only ever offered "closest" 90-based answers, never 12 × 75 (the test
+ * report, 2026-12-17, bug 7). What fits comes first, the closest after it.
  */
 export function solveLayout(req: LayoutRequest): LayoutResult {
+  const first = solveLayoutOnce(req);
+  const filters: LayoutFilters = { ...DEFAULT_LAYOUT_FILTERS, ...req.filters };
+  const fits = (v: LayoutVariant) => v.feasible && !v.openCm;
+  if (!filters.useStock || !req.free || !first.variants.length || first.variants.some(fits)) return first;
+  const byId = new Map(req.materials.map((m) => [m.id, m]));
+  let exclude = [...filters.excludeWidths];
+  let result = first;
+  for (let round = 0; round < 3; round++) {
+    const short = new Set<number>();
+    for (const v of result.variants) {
+      for (const [id, need] of Object.entries(v.total)) {
+        const m = byId.get(id);
+        const free = req.free.get(id);
+        if (m?.category === 'panel' && free !== undefined && need > free) short.add(m.w);
+      }
+    }
+    const next = [...new Set([...exclude, ...short])];
+    if (next.length === exclude.length) break;
+    exclude = next;
+    result = solveLayoutOnce({ ...req, filters: { ...req.filters, excludeWidths: exclude } });
+    const ok = result.variants.filter(fits);
+    if (ok.length) {
+      const left = exclude.filter((w) => !filters.excludeWidths.includes(w)).sort((a, b) => b - a);
+      return {
+        variants: [...ok, ...first.variants].slice(0, req.limit ?? 8),
+        warnings: [
+          ...first.warnings.filter((w) => w !== NONE_FIT_STOCK),
+          `მარაგი არ ჰყოფნის - ზემოთ ვარიანტები ${left.join(', ')}-იანების გარეშე, ქვემოთ ყველაზე ახლოს მყოფები.`,
+        ],
+        openings: first.openings,
+      };
+    }
+  }
+  return first;
+}
+
+function solveLayoutOnce(req: LayoutRequest): LayoutResult {
   const filters: LayoutFilters = { ...DEFAULT_LAYOUT_FILTERS, ...req.filters };
   const warnings: string[] = [];
   if (!req.paths.length) return { variants: [], warnings, openings: [] };
@@ -1637,8 +1697,16 @@ export function solveLayout(req: LayoutRequest): LayoutResult {
     }
     v.reasons = reasons;
   }
+  // Said above the list too: the best answer still leaving faces bare is a
+  // drawing these filters can't close, not a recommendation.
+  const bestOpen = variants[0]?.openCm ?? 0;
+  if (bestOpen > 0) {
+    warnings.push(
+      `${bestOpen} სმ ამ ფილტრებით ვერ ივსება და ღია რჩება - შეცვალე გადაცილება, ჩაკერების რაოდენობა ან ხაზის სიგრძე.`,
+    );
+  }
   if (!feasibleOnes.length && filters.useStock && variants.length && req.free) {
-    warnings.push('არცერთი ვარიანტი არ ჯდება მარაგში - ნაჩვენებია ყველაზე ახლოს მყოფები.');
+    warnings.push(NONE_FIT_STOCK);
   }
   return {
     variants: shortlist(variants, req.limit ?? 8),
@@ -1718,6 +1786,7 @@ function buildVariant(
       if (course === 0) family = pick.family;
       keyParts.push(`${h}:${pick.fills.map((f) => f.key).join('#')}`);
       for (const f of pick.fills) {
+        openCm += f.openCm ?? 0;
         nianguri += f.nianguri;
         overhang += f.overhang;
         unmatched += f.unmatched;

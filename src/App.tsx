@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useEditorStore } from './store/useEditorStore';
+import { setDrawingReadOnly, useEditorStore } from './store/useEditorStore';
 import { useCanEditDrawings } from './store/useAuthStore';
 import { legacyBritaniaToV1, schemaToSketchPaths } from './lib/detectImport';
 import { takeTraceImport, TRACE_IMPORT_KEY } from './lib/trace/handoff';
@@ -90,6 +90,8 @@ export default function App() {
    */
   const activeDocId = useEditorStore((s) => s.activeDocId);
   const canEditDrawing = useCanEditDrawings();
+  // Before the grid fix below: a viewer's screen takes no edits at all.
+  useEffect(() => setDrawingReadOnly(!canEditDrawing), [canEditDrawing]);
   useEffect(() => {
     if (!dataLoaded || !canEditDrawing) return;
     const n = useEditorStore.getState().alignToGrid();

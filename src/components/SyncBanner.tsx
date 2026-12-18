@@ -8,6 +8,7 @@ import {
 import { isConfigured } from '../lib/supabase';
 import { useEditorStore } from '../store/useEditorStore';
 import { Icon } from './Icon';
+import { useOnline } from '../lib/useOnline';
 
 /**
  * The three sync situations that need a decision, drawn properly.
@@ -27,6 +28,7 @@ export function SyncBanner() {
   const openDialog = useEditorStore((s) => s.openDialog);
   const measuresUnsaved = useSyncStore((s) => s.measuresUnsaved);
   const statusUnsaved = useSyncStore((s) => s.statusUnsaved);
+  const online = useOnline();
 
   if (!isConfigured) return null;
 
@@ -84,7 +86,9 @@ export function SyncBanner() {
     );
   }
 
-  if (status === 'error') {
+  // Offline, a failed save is expected and the grey ოფლაინ banner already says
+  // where the changes are - a red one on top of it read as two problems.
+  if (status === 'error' && online) {
     return (
       <div className="sync-banner bad" role="alert">
         <Icon name="warning" size={16} />

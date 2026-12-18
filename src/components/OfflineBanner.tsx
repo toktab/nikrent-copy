@@ -29,7 +29,10 @@ export function OfflineBanner() {
         <b>ოფლაინ ხარ</b>
         <span>
           {pending
-            ? 'ცვლილებები ინახება ამ კომპიუტერზე და აიტვირთება კავშირის აღდგენისას.'
+            ? // Unsent edits live in this tab's memory only: a reload while
+              // still offline loses them (the test report, 2026-12-17), so the
+              // banner no longer promises they are kept on the computer.
+              'ცვლილებები აიტვირთება კავშირის აღდგენისას. მანამდე გვერდი არ დახურო და არ გადატვირთო - შეუნახავი ცვლილებები დაიკარგება.'
             : 'ყველაფერი შენახულია. რედაქტირება შეგიძლია - აიტვირთება კავშირის აღდგენისას.'}
         </span>
       </div>

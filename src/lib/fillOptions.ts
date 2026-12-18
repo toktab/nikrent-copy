@@ -379,6 +379,11 @@ export function recommendFills(req: FillRequest): FillResult {
     for (const combo of combos) {
       const pick = new Map(distinctHeights.map((h, i) => [h, combo[i]]));
       const courses: CourseFill[] = stack.map((h) => ({ height: h, sequence: pick.get(h)!.sequence }));
+      // R4 is a hard rule (the user, 2026-11-16): one ჩაკერება never against
+      // another. The weight alone only sank such a fill below the others, so a
+      // 15 or 20 cm run with nothing else came back as ჩ10 + ჩ5 at #1 - the
+      // very thing the length check then flags as an error. Not offered at all.
+      if (courses.some((c) => adjacentFillers(c.sequence) > 0)) continue;
       const key = courses.map((c) => `${c.height}:${c.sequence.map((p) => (p.filler ? `f${p.w}` : p.w)).join('.')}`).join('|');
       if (seen.has(key)) continue;
       seen.add(key);

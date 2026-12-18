@@ -280,7 +280,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       /* logging never blocks signing out */
     }
-    await supabase.auth.signOut();
+    // This device only. The default scope is 'global', which ends the
+    // account's sessions on every computer and phone it is signed in on - the
+    // others then still look signed in and fail later, with no warning.
+    await supabase.auth.signOut({ scope: 'local' });
     // The browser's backup copy of the company's data goes with the session:
     // nothing of the company's should stay behind on a shared computer.
     void import('../lib/backupCache').then((m) => m.clearSnapshotCache()).catch(() => {});

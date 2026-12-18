@@ -62,7 +62,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <div className="login-card">
           {profileError ? (
             <>
-              <h1>{t('auth.incompleteAccount')}</h1>
+              {/* The same screen serves a profile row that is missing and a
+                  server that could not be reached - the heading says which. */}
+              <h1>
+                {profileError === t('error.network')
+                  ? t('auth.serverUnreachable')
+                  : t('auth.incompleteAccount')}
+              </h1>
               <p className="login-error" role="alert">
                 {profileError}
               </p>

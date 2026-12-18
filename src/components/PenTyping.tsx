@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
+import { DRAW_STEP_CM } from '../lib/geometry';
 
 /**
  * Typing a leg's length while drawing: digits, then Enter to lay it towards
@@ -80,7 +81,10 @@ export function PenTyping() {
         return;
       }
 
-      const length = Math.round(Number(buffer) * 10) / 10;
+      // On the 5 cm the drawing is ruled in (DRAW_STEP_CM): a typed 487 was
+      // taken as it was, a length nothing else can draw or fill. Said, not silent.
+      const typed = Number(buffer.replace(',', '.'));
+      const length = Math.round(typed / DRAW_STEP_CM) * DRAW_STEP_CM;
       if (!(length > 0)) return;
 
       const arrows: Record<string, { x: number; y: number }> = {
@@ -95,6 +99,7 @@ export function PenTyping() {
 
       take();
       s.penAddPoint(last.x + dir.x * length, last.y + dir.y * length);
+      if (Math.abs(length - typed) > 0.01) s.setToast(`${typed} სმ დამრგვალდა ${length} სმ-მდე - ნახაზი 5 სმ-იან ბადეზეა.`);
       setBuffer('');
     };
 

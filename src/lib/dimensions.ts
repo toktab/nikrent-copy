@@ -191,6 +191,10 @@ export function normalizePdfVisibility(raw: unknown): PdfVisibility {
   for (const key of Object.keys(out) as Array<keyof PdfVisibility>) {
     if (typeof r[key] === 'boolean') out[key] = r[key] as boolean;
   }
+  // კონექტორი 25 სმ is one part with one checkbox; a setting saved with the
+  // three apart would print a legend that counts only some of them.
+  const connectors = out.connectors || out.cornerConnectors || out.innerConnectors;
+  out.connectors = out.cornerConnectors = out.innerConnectors = connectors;
   return out;
 }
 

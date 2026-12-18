@@ -432,7 +432,7 @@ export function RecommendPanel({
         <button
           type="button"
           key={v.key}
-          className={`rec-card${i === chosen ? ' on' : ''}${v.feasible ? '' : ' short'}`}
+          className={`rec-card${i === chosen ? ' on' : ''}${v.feasible && !v.openCm ? '' : ' short'}`}
           aria-pressed={i === chosen}
           onClick={() => setPicked(i)}
           onMouseEnter={() => setHover(i)}
@@ -441,7 +441,9 @@ export function RecommendPanel({
           <div className="rec-card-top">
             <span className="rec-rank">
               #{i + 1}
-              {i === 0 ? ' საუკეთესო' : ''}
+              {/* Never on an answer that leaves faces bare - an empty fill
+                  once showed as "#1 საუკეთესო 0 ელ." */}
+              {i === 0 && !v.openCm ? ' საუკეთესო' : ''}
             </span>
             <span className="rec-count">
               {countLine(v)} · შტირი {rodSpots[i] ?? 0}
@@ -455,7 +457,12 @@ export function RecommendPanel({
       ))}
 
       <div className="rec-apply">
-        <button className="btn primary" onClick={apply} disabled={!variants.length}>
+        <button
+          className="btn primary"
+          onClick={apply}
+          disabled={!variants.length || (!variants[chosen]?.add.length && !variants[chosen]?.remove.length)}
+          title={variants.length && !variants[chosen]?.add.length ? 'ეს ვარიანტი არაფერს ამატებს' : undefined}
+        >
           გამოყენება
         </button>
       </div>

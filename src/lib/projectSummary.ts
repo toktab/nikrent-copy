@@ -1,6 +1,8 @@
 import type { DrawingDoc, Material } from '../types';
 import { CATEGORY_ORDER } from '../data/categories';
 import { countPieces } from './inventory';
+import { boltQuantities, isCountedPart } from './quantities';
+import { normalizeKindsOn } from './boltKinds';
 
 /**
  * One drawing in a few numbers: what it uses and how much of it.
@@ -33,12 +35,22 @@ export function projectSummary(doc: DrawingDoc, materials: Material[]): ProjectS
   const parts: ProjectPart[] = [];
   let orphans = 0;
   let weightKg = 0;
+  // Every ჭანჭიკი, ვოლერი and შტირი at its real quantity, as the list, the
+  // PDF and the info window count it - not one per mark: a ბაყაყი mark up a
+  // 300 is four, and the details window said 8 where the list said 32.
+  const real = boltQuantities(doc.pieces, byId, materials, normalizeKindsOn(doc.info?.bolts));
+  const counts = new Map<string, number>();
   for (const [id, count] of countPieces(doc.pieces)) {
     const material = byId.get(id);
     if (!material) {
       orphans += count;
       continue;
     }
+    if (!isCountedPart(material)) counts.set(id, count);
+  }
+  for (const m of materials) if (isCountedPart(m) && (real.get(m.id) ?? 0) > 0) counts.set(m.id, real.get(m.id)!);
+  for (const [id, count] of counts) {
+    const material = byId.get(id)!;
     parts.push({ material, count });
     weightKg += count * material.weight;
   }

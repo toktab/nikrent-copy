@@ -21,7 +21,7 @@ import { useCanEditDrawings } from '../store/useAuthStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { Icon } from './Icon';
 import { CATEGORIES } from '../data/categories';
-import { pieceBounds } from '../lib/geometry';
+import { pieceBounds, rectsOverlap } from '../lib/geometry';
 import { boltKindOf } from '../lib/boltMarks';
 import { isMaterialShown } from '../lib/objectVisibility';
 import type { Material, Piece, SketchPath } from '../types';
@@ -186,9 +186,12 @@ export function TemplatesDialog() {
     return [...names];
   }, [toSave, byId]);
   // The same layout already saved: said, and saving still allowed.
+  // Not the one just saved from this very selection: right after a save the
+  // warning named the template it had just made.
+  const [savedId, setSavedId] = useState<string | null>(null);
   const existing = useMemo(
-    () => sameTemplate(toSave, byId, rows, selectionLines),
-    [toSave, byId, rows, selectionLines],
+    () => sameTemplate(toSave, byId, rows.filter((r) => r.id !== savedId), selectionLines),
+    [toSave, byId, rows, selectionLines, savedId],
   );
 
   const refresh = useCallback(async () => {
@@ -232,6 +235,7 @@ export function TemplatesDialog() {
           ? `შაბლონი "${made.name}" შეინახა - უჩინარი ობიექტები დაფიქსირდა: ${unseenNames.join(', ')}`
           : `შაბლონი "${made.name}" შეინახა`,
       );
+      setSavedId(made.id);
       await refresh();
       setPickedId(made.id);
     } catch (err) {
@@ -279,10 +283,36 @@ export function TemplatesDialog() {
     // In the middle of what is on screen, on the 5 cm squares.
     const cx = (stageW / 2 - panX) / zoom - template.width / 2;
     const cy = (stageH / 2 - panY) / zoom - template.height / 2;
-    const atX = Math.round(cx / 5) * 5;
+    let atX = Math.round(cx / 5) * 5;
     const atY = Math.round(cy / 5) * 5;
+    // ...but never on top of what is already there: a second drop of the same
+    // template with the view unmoved landed on (or 15 cm off) the first. Moved
+    // right, a template's width and a 30 cm space at a time, until it is clear.
+    const boxes = pieces.flatMap((p) => {
+      const m = byId.get(p.materialId);
+      return m ? [pieceBounds(p, m)] : [];
+    });
+    const clashes = (dx: number) =>
+      template.pieces.some((tp) => {
+        const m = byId.get(tp.materialId);
+        if (!m) return false;
+        const b = pieceBounds({ ...tp, x: tp.x + dx, y: tp.y + atY }, m);
+        return boxes.some((o) => rectsOverlap(b, o));
+      });
+    for (let i = 0; i < 40 && clashes(atX); i++) atX += Math.ceil((template.width + 30) / 5) * 5;
     const made = instantiate(template, atX, atY);
-    insertPieces(made.pieces, made.sketch);
+    // A template is put down on purpose, so its panels, fillers and corners
+    // are hand-placed here, whatever a fill had marked them when it was saved:
+    // still `auto`, a ყველას შევსება with "ხელით დასმულის შენარჩუნება" on
+    // replaced them, and a hidden one stayed behind under the new fill.
+    // Its ჭანჭიკები keep their mark - that one tells the rules which are theirs.
+    const handPlaced = made.pieces.map((p) => {
+      const cat = byId.get(p.materialId)?.category;
+      if (!p.auto || (cat !== 'panel' && cat !== 'filler' && cat !== 'corner')) return p;
+      const { auto: _auto, ...rest } = p;
+      return rest;
+    });
+    insertPieces(handPlaced, made.sketch);
     setToast(`ჩაისვა "${template.name}" - ${template.pieces.length} ელემენტი`);
     closeDialog();
   }

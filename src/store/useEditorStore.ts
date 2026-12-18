@@ -389,6 +389,16 @@ function fixFullHead40(materials: Material[]): void {
 }
 
 /** Applies `BUILTIN_SIZE_FIXES` and `BUILTIN_RENAMES` in place. Exported for testing. */
+/**
+ * Set from the signed-in role (App.tsx): a viewer may look, not change. Module
+ * state rather than store state, so it is never saved, synced or undone.
+ */
+let drawingReadOnly = false;
+let readOnlyToldAt = 0;
+export function setDrawingReadOnly(readOnly: boolean): void {
+  drawingReadOnly = readOnly;
+}
+
 export function applySizeFixes(materials: Material[]): void {
   fixFullHead40(materials);
   // The company's own unit weights (its workbook, COMPANY_WEIGHTS) into every
@@ -1258,9 +1268,27 @@ export const useEditorStore = create<EditorState>()(
         };
       };
 
+      /**
+       * A viewer's edit to the drawing never reaches the screen (the test
+       * report, 2026-12-17, S1): the server refuses the save, so a move or a
+       * delete that showed anyway was a drawing that does not exist, and a
+       * reload asked "Leave site?". Pieces, lines and measured lines are
+       * dropped from the patch; everything else (selection, view) goes through.
+       */
+      const readOnlyGuard = (patch: Partial<EditorState>): Partial<EditorState> => {
+        if (!drawingReadOnly || (!patch.pieces && !patch.sketch && !patch.measures)) return patch;
+        const { pieces: _p, sketch: _k, measures: _m, ...rest } = patch;
+        const now = Date.now();
+        if (now - readOnlyToldAt > 4000) {
+          readOnlyToldAt = now;
+          rest.toast = 'მხოლოდ ნახვა - ამ ნახაზს ვერ შეცვლი.';
+        }
+        return rest;
+      };
+
       /** Mutation without a history entry (used for live dragging). */
       const apply = (fn: (s: EditorState) => Partial<EditorState>) =>
-        set((s) => syncDoc(s, fn(s)));
+        set((s) => syncDoc(s, readOnlyGuard(fn(s))));
 
       /**
        * Mutation that starts a new undo step.
@@ -1272,8 +1300,10 @@ export const useEditorStore = create<EditorState>()(
        */
       const commit = (fn: (s: EditorState) => Partial<EditorState>) =>
         set((s) => {
-          const patch = fn(s);
+          const patch = readOnlyGuard(fn(s));
           if (!Object.keys(patch).length) return {};
+          // Only the "you can't" toast left: no undo step for an edit not made.
+          if (Object.keys(patch).length === 1 && 'toast' in patch) return patch;
           // Every piece that is new on the drawing - whatever put it there -
           // is "fresh": nothing is worked out for it until the ჭანჭიკები
           // menu's reset (see Piece.fresh). The reset itself is the exception.

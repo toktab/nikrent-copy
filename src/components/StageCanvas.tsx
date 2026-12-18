@@ -49,6 +49,7 @@ import {
   segmentAt,
   segments,
   snapToSketch,
+  sketchSnapTargets,
   type SegmentHit,
 } from '../lib/sketch';
 import { piecesOnLines } from '../lib/outerLines';
@@ -1426,7 +1427,11 @@ export function StageCanvas() {
           return mm ? projectPiece(p, mm, view) : null;
         })
         .filter((b): b is NonNullable<typeof b> => b !== null);
-      const snap = computeEdgeSnap({ x: u, y: v, w: pw, h: ph }, targets, 8 / s.zoom);
+      // ...and against the drawn lines, as a drag does (moveSelectionBy): a
+      // panel let go beside its line used to stay where it fell, and only
+      // snapped onto it once dragged again.
+      const lines = view === 'plan' && s.showSketch ? sketchSnapTargets(s.sketch) : [];
+      const snap = computeEdgeSnap({ x: u, y: v, w: pw, h: ph }, [...targets, ...lines], 12 / s.zoom);
       u += snap.dx;
       v += snap.dy;
       guideX = snap.guideX;

@@ -72,8 +72,18 @@ export function SearchButton() {
     return materials.filter((m) => !on.has(m.id)).map((m) => ({ id: m.id, name: m.name }));
   }, [pieces, materials]);
 
-  const q = query.trim().toLowerCase();
-  const match = (k: { name: string }) => !q || k.name.toLowerCase().includes(q);
+  const q = query.trim().toLowerCase().replace(/\s+/g, '');
+  // A ჩაკერება is written on the plan as "ჩ5" / "ჩ10", and that is what people
+  // type - so a filler answers to its plan label as well as its catalog name.
+  const plan = useMemo(() => {
+    const by = new Map<string, string>();
+    for (const m of materials) if (m.category === 'filler') by.set(m.id, `ჩ${m.w}`);
+    return by;
+  }, [materials]);
+  const match = (k: { id?: string; name: string }) =>
+    !q ||
+    k.name.toLowerCase().replace(/\s+/g, '').includes(q) ||
+    (k.id !== undefined && (plan.get(k.id)?.toLowerCase() === q || plan.get(k.id)?.toLowerCase().startsWith(q) === true));
   const bolts = groups.bolts.filter(match);
   const parts = groups.parts.filter(match);
   // Still lit, though nothing of it is left on the drawing.
