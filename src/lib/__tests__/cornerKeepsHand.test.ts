@@ -90,3 +90,49 @@ describe('კუთხეები keeps hand-placed pieces', () => {
     expect(handSide(s, [{ ...top('a', 'panel-60x300', 340), auto: true }], materials)).toBeNull();
   });
 });
+
+describe('inside corner held by a hand-placed panel (the user, 2026-12-19, screenshots)', () => {
+  // An inner line: panels inside the room. His 90 panel on the left leg (x = 0),
+  // inside, its top end right at the corner (0, 0), running down.
+  const inner: SketchPath = { ...room, id: 'i', perimeter: 'inner' } as SketchPath;
+  const mine: Piece = { id: 'mine', materialId: 'panel-90x300', x: -40.5, y: 40.5, rot: 90, z: 0 };
+
+  it('is where the screenshot has it', () => {
+    expect(pieceBounds(mine, byId.get(mine.materialId)!)).toMatchObject({ y: 0, h: 90 });
+    expect(Math.abs(pieceBounds(mine, byId.get(mine.materialId)!).x)).toBeLessThan(1e-9);
+  });
+
+  it('every suggestion keeps it, with no corner profile or panel on top of it', () => {
+    for (const reach of [60, 90, 150]) {
+      const made = cornerSpan('i', { x: 0, y: 0 }, [inner], reach)!;
+      // the tab opens on his side - inside the room, not გარე
+      const hand = handSide(made, [mine], materials);
+      expect(hand).toBe(-made.outer);
+      const s = { ...made, side: hand! };
+      const variants = suggest(s, [mine]);
+      expect(variants.length).toBeGreaterThan(0);
+      for (const v of variants) {
+        expect(v.remove).toEqual([]);
+        expect(v.add.filter((p) => overlaps(p, mine))).toEqual([]);
+        // the other leg is filled, butting his panel's face
+        const top = v.add.filter((p) => {
+          const b = pieceBounds(p, byId.get(p.materialId)!);
+          return b.y < 1 && b.w > b.h;
+        });
+        expect(top.length).toBeGreaterThan(0);
+        expect(Math.min(...top.map((p) => pieceBounds(p, byId.get(p.materialId)!).x))).toBeGreaterThanOrEqual(8.9);
+      }
+    }
+  });
+
+  it('the same with his panel on the other leg', () => {
+    const flat: Piece = { id: 'mine', materialId: 'panel-60x300', x: 0, y: 0, rot: 0, z: 0 };
+    const made = cornerSpan('i', { x: 0, y: 0 }, [inner], 90)!;
+    const s = { ...made, side: handSide(made, [flat], materials)! };
+    expect(s.side).toBe(-made.outer);
+    for (const v of suggest(s, [flat])) {
+      expect(v.remove).toEqual([]);
+      expect(v.add.filter((p) => overlaps(p, flat))).toEqual([]);
+    }
+  });
+});

@@ -359,8 +359,20 @@ interface Geometry {
   faces: Face[];
   corners: Corner[];
   profiles: Profile[];
+  /**
+   * Every inside corner: the two faces that meet there (which end, where the
+   * drawn corner is along each, which way is towards it) and the profile stood
+   * in it, if any - so a piece placed there by hand can take the corner over.
+   */
+  insides: InsideCorner[];
   openings: Opening[];
   warnings: string[];
+}
+
+interface InsideCorner {
+  legs: Array<{ face: number; end: 'lo' | 'hi'; pos: number; out: 1 | -1 }>;
+  /** index into `profiles`, or -1 */
+  profile: number;
 }
 
 /** Every face of every chain at one course height, with its ends worked out. */
@@ -376,6 +388,7 @@ function readFaces(
   const faces: Face[] = [];
   const corners: Corner[] = [];
   const profiles: Profile[] = [];
+  const insides: InsideCorner[] = [];
   const openings: Opening[] = [];
   const warnings: string[] = [];
   const { depth, profile, filters } = opts;
@@ -481,7 +494,17 @@ function readFaces(
 
     // Inside corner profiles, where both legs beside them still have a face.
     for (let j = 0; j < turnCount; j++) {
-      if (kind(j) !== 'inside' || !profile) continue;
+      if (kind(j) !== 'inside') continue;
+      const k = (j + 1) % legCount;
+      const leg = (i: number, atEnd: boolean) => {
+        const e = legEnds[i];
+        const pos = atEnd ? e.endPos : e.startPos;
+        const out = (atEnd ? e.forward : -e.forward) as 1 | -1;
+        return { face: first + i, end: (out > 0 ? 'hi' : 'lo') as 'lo' | 'hi', pos, out };
+      };
+      const inside: InsideCorner = { legs: [leg(j, true), leg(k, false)], profile: -1 };
+      insides.push(inside);
+      if (!profile) continue;
       if (!fits(j) || !fits((j + 1) % legCount)) {
         warnings.push('მონაკვეთი კუთხეებისთვის ძალიან მოკლეა - პანელი აღარ ეტევა.');
         continue;
@@ -495,6 +518,7 @@ function readFaces(
       const rot = (cornerRot(diag) + 180) % 360;
       const box = rotatedExtent(cw, ch, rot);
       const { x, y } = placeAt(diag.x > 0 ? v.x : v.x - box.w, diag.y > 0 ? v.y : v.y - box.h, cw, ch, rot);
+      inside.profile = profiles.length;
       profiles.push({ piece: { materialId: profile.material.id, x, y, rot }, material: profile.material });
     }
 
@@ -524,7 +548,7 @@ function readFaces(
     }
   });
 
-  return { faces, corners, profiles, openings, warnings };
+  return { faces, corners, profiles, insides, openings, warnings };
 }
 
 const isDead = (f: Face) => f.lo.t === 'fixed' && f.hi.t === 'fixed' && f.hi.p < f.lo.p;
@@ -1289,6 +1313,32 @@ function solveHeight(
   // never left with no answer. A face part built already has the twins stood
   // there as fixed pieces, between its own.
   const own = new Map([...locks].map(([k, v]) => [k, [...v]]));
+
+  /**
+   * An inside corner a hand-placed piece already stands in (the user,
+   * 2026-12-19, კუთხეები): his panel set on one leg right up to the corner
+   * holds that corner. No profile goes in on top of it - one used to be stood
+   * there and his panel lost under it - his leg keeps the line, and the other
+   * leg stops a panel's thickness short, against his panel's face.
+   */
+  const dropProfiles = new Set<number>();
+  for (const inside of geometry.insides) {
+    const reach = profile ? profile.reach : depth;
+    const holder = inside.legs.find((leg) =>
+      (own.get(leg.face) ?? []).some((lock) =>
+        leg.out > 0 ? lock.to > leg.pos - reach + FLUSH_TOL : lock.from < leg.pos + reach - FLUSH_TOL,
+      ),
+    );
+    if (!holder) continue;
+    if (inside.profile >= 0) dropProfiles.add(inside.profile);
+    for (const leg of inside.legs) {
+      faces[leg.face][leg.end] =
+        leg === holder
+          ? { t: 'fixed', p: leg.pos, next: 'piece' }
+          : { t: 'fixed', p: leg.pos - leg.out * depth, next: 'piece' };
+    }
+  }
+  if (dropProfiles.size) geometry.profiles = geometry.profiles.filter((_, k) => !dropProfiles.has(k));
   const references = new Map<number, Laid[]>();
   const optionFor = (id: string, w: number): PanelOption | null => {
     const known = [...catalog.panels, ...catalog.fillers].find((o) => o.material.id === id);
