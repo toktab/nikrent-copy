@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import { cornerSpan, lineCorners } from '../lib/span';
+import { cornerSpan, handSide, lineCorners } from '../lib/span';
 import { RecommendPanel } from './RecommendPanel';
 
 /** How far along each leg from the corner the suggestions fill, cm. */
@@ -25,6 +25,10 @@ export function CornersPanel() {
   const span = useEditorStore((s) => s.selectedSpan);
   const [reach, setReach] = useState(90);
   const [face, setFace] = useState<'outer' | 'inner'>('outer');
+  const pieces = useEditorStore((s) => s.pieces);
+  const materials = useEditorStore((s) => s.materials);
+  /** the corner the side was last read for - see the effect below */
+  const sideReadFor = useRef<string | null>(null);
 
   const path = useMemo(
     () => sketch.find((k) => k.id === (part?.pathId ?? selectedSketchIds[0])) ?? null,
@@ -37,7 +41,21 @@ export function CornersPanel() {
   useEffect(() => {
     if (!path || !vertex) return;
     const made = cornerSpan(path.id, vertex, sketch, reach);
-    setSelectedSpan(made ? { ...made, side: face === 'outer' ? made.outer : (-made.outer as 1 | -1) } : null);
+    // A corner newly picked opens on the side he has already placed pieces
+    // on by hand (the user, 2026-12-19) - those stay in every suggestion and
+    // only the rest is offered. Read once per corner, so გარე / შიდა can still
+    // be turned by hand after.
+    const key = `${path.id}:${vertex.x}:${vertex.y}`;
+    let side = face;
+    if (made && sideReadFor.current !== key) {
+      sideReadFor.current = key;
+      const hand = handSide(made, pieces, materials);
+      if (hand) {
+        side = hand === made.outer ? 'outer' : 'inner';
+        if (side !== face) setFace(side);
+      }
+    }
+    setSelectedSpan(made ? { ...made, side: side === 'outer' ? made.outer : (-made.outer as 1 | -1) } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, path?.id, vertex?.x, vertex?.y, reach, face, sketch]);
 

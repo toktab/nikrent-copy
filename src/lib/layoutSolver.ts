@@ -1258,7 +1258,15 @@ function solveHeight(
       // was placed by hand and stands on the drawn line itself is built
       // around - a piece an earlier fill put there is fair game.
       const keep = filters.keepPlaced && !piece.auto;
-      const hit = standing(f, keep ? 0 : reachWindow, piece, m);
+      let hit = standing(f, keep ? 0 : reachWindow, piece, m);
+      // A kept piece hanging off a lapped end - wholly past the corner line,
+      // the run-through's overshoot - is his too, and decides that corner
+      // (`forced` below). Only at a lap: past a plain line end it is the next
+      // line's piece, not this face's.
+      if (!hit && keep) {
+        const wide = standing(f, reachWindow, piece, m);
+        if (wide && ((f.hi.t === 'lap' && wide.from >= f.lineHi - FLUSH_TOL) || (f.lo.t === 'lap' && wide.to <= f.lineLo + FLUSH_TOL))) hit = wide;
+      }
       if (!hit) return;
       if (!keep) {
         faceRemovals.add(piece.id);
@@ -1406,6 +1414,40 @@ function solveHeight(
 
   // ── The corners, across the layout ──
   const varIds = corners.map((c) => c.id).filter((id) => walls.some((w) => w.vars.includes(id)));
+  /**
+   * Lapped corners a hand-placed piece has already decided (the user,
+   * 2026-12-19, კუთხეები): a panel he set on one side that runs past the corner
+   * line IS the run-through, and one that stops right at it is the butt - so
+   * the other face does the opposite. Left free, the solver ranked the other
+   * way round too, and that face's run-through stood on top of his panel.
+   * Read off his own pieces only (`own`), not the twins stood opposite them.
+   */
+  const forced = new Map<number, boolean>();
+  for (const c of corners) {
+    let want: boolean | null | undefined;
+    for (const [side, onIfPasses] of [
+      [c.a, false],
+      [c.b, true],
+    ] as const) {
+      const end = faces[side.face][side.end];
+      if (end.t !== 'lap') continue;
+      for (const lock of own.get(side.face) ?? []) {
+        const tip = end.out > 0 ? lock.to : lock.from;
+        const past = (tip - end.v) * end.out > FLUSH_TOL;
+        const atCorner = Math.abs(tip - end.v) <= FLUSH_TOL;
+        if (!past && !atCorner) continue;
+        // runs through: this face passes; butts at the line: the other one does
+        const on = past ? onIfPasses : !onIfPasses;
+        want = want === undefined || want === on ? on : null;
+      }
+    }
+    if (typeof want === 'boolean') forced.set(c.id, want);
+  }
+  const freeIds = varIds.filter((id) => !forced.has(id));
+  const withForced = (global: Map<number, boolean>) => {
+    for (const [id, on] of forced) if (varIds.includes(id)) global.set(id, on);
+    return global;
+  };
   const local = (wall: Wall, global: Map<number, boolean>) =>
     wall.vars.reduce((mask, v, k) => mask | ((global.get(v) ? 1 : 0) << k), 0);
   /**
@@ -1439,20 +1481,20 @@ function solveHeight(
     walls.reduce((sum, w) => sum + (w.table.get(local(w, global))?.[0]?.cost ?? WEIGHT.infeasible), 0);
 
   const assignments: Array<{ global: Map<number, boolean>; cost: number }> = [];
-  if (varIds.length <= BRUTE_FORCE_CORNERS) {
-    for (let mask = 0; mask < 1 << varIds.length; mask++) {
-      const global = new Map(varIds.map((id, k) => [id, !!(mask & (1 << k))]));
+  if (freeIds.length <= BRUTE_FORCE_CORNERS) {
+    for (let mask = 0; mask < 1 << freeIds.length; mask++) {
+      const global = withForced(new Map(freeIds.map((id, k) => [id, !!(mask & (1 << k))])));
       assignments.push({ global, cost: totalFor(global) });
     }
   } else {
     // Coordinate descent from every corner one way, then the other.
     for (const startOn of [false, true]) {
-      const global = new Map(varIds.map((id) => [id, startOn]));
+      const global = withForced(new Map(freeIds.map((id) => [id, startOn])));
       let cost = totalFor(global);
       let improved = true;
       while (improved) {
         improved = false;
-        for (const id of varIds) {
+        for (const id of freeIds) {
           global.set(id, !global.get(id));
           const next = totalFor(global);
           if (next < cost - EPS) {
@@ -1462,7 +1504,7 @@ function solveHeight(
         }
       }
       assignments.push({ global: new Map(global), cost });
-      for (const id of varIds) {
+      for (const id of freeIds) {
         const flipped = new Map(global);
         flipped.set(id, !flipped.get(id));
         assignments.push({ global: flipped, cost: totalFor(flipped) });

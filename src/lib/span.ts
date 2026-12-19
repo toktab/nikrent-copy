@@ -31,6 +31,12 @@ export interface LineSpan {
   length: number;
   /** a whole side picked with Shift + click (legSpan), not an empty stretch between pieces */
   whole?: boolean;
+  /**
+   * a corner and a stretch of each leg (`cornerSpan`, the კუთხეები tab): what
+   * was placed by hand on it always stays - the suggestions only fill round it
+   * (the user, 2026-12-19)
+   */
+  corner?: boolean;
 }
 
 /** Shorter than this between two pieces is a placing error, not a stretch to fill. */
@@ -297,7 +303,7 @@ export function cornerSpan(
   const b = back(v, next);
   const outer = outwardSide({ ...chain, perimeter: 'outer' });
   const length = Math.hypot(v.x - a.x, v.y - a.y) + Math.hypot(b.x - v.x, b.y - v.y);
-  return { pathId, points: [a, { ...v }, b], side: outer, outer, length: Math.round(length * 10) / 10, whole: true };
+  return { pathId, points: [a, { ...v }, b], side: outer, outer, length: Math.round(length * 10) / 10, whole: true, corner: true };
 }
 
 /** The corners of a drawn line, as points - what the კუთხეები tab lists to pick from. */
@@ -305,4 +311,45 @@ export function lineCorners(path: SketchPath): Point[] {
   const pts = path.points;
   const closed = !!path.closed && pts.length > 2;
   return closed ? pts.map((p) => ({ ...p })) : pts.slice(1, -1).map((p) => ({ ...p }));
+}
+
+/**
+ * Which side of `span` the pieces placed by hand on it stand - the side the
+ * user has already started, so a corner's suggestions open on it (the user,
+ * 2026-12-19: "detect manually placed objects near it"). Null when nothing was
+ * placed by hand on it, or there is some on both sides.
+ */
+export function handSide(span: LineSpan, pieces: Piece[], materials: Material[]): 1 | -1 | null {
+  const byId = new Map(materials.map((m) => [m.id, m]));
+  const found = new Set<1 | -1>();
+  for (const p of pieces) {
+    if (p.auto) continue;
+    const m = byId.get(p.materialId);
+    if (!m || (m.category !== 'panel' && m.category !== 'filler' && m.category !== 'corner')) continue;
+    const r = pieceBounds(p, m);
+    for (let i = 1; i < span.points.length; i++) {
+      const a = span.points[i - 1];
+      const b = span.points[i];
+      const across = a.y === b.y;
+      if (!across && a.x !== b.x) continue;
+      const c = across ? a.y : a.x;
+      const lo = across ? r.y : r.x;
+      const hi = across ? r.y + r.h : r.x + r.w;
+      // flush against the line on one side of it
+      const after = Math.abs(lo - c) <= TOUCH_CM && hi > c + TOUCH_CM;
+      const before = Math.abs(hi - c) <= TOUCH_CM && lo < c - TOUCH_CM;
+      if (!after && !before) continue;
+      const s0 = across ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+      const s1 = across ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+      const f0 = across ? r.x : r.y;
+      const f1 = across ? r.x + r.w : r.y + r.h;
+      if (Math.min(s1, f1) - Math.max(s0, f0) <= TOUCH_CM) continue;
+      // The panels' side is the one the leg's left normal points to, times side.
+      const dx = Math.sign(b.x - a.x);
+      const dy = Math.sign(b.y - a.y);
+      const normal = across ? -dx : dy; // leftNormal = (dy, -dx), along the axis across the leg
+      found.add(((after ? 1 : -1) * normal > 0 ? 1 : -1) as 1 | -1);
+    }
+  }
+  return found.size === 1 ? [...found][0] : null;
 }
