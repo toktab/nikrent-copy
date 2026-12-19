@@ -6329,6 +6329,50 @@ kbd {
     display: none;
   }
 }
+/* In a small window the left group was squeezed past what the drawing name
+   could give, and its two icons spilled out over პრობლემები, drawn on top of
+   it (the user, 2026-12-19). The words below make the room; the clip is the
+   backstop, so a squeeze nobody measured cuts the group's own edge instead of
+   painting over its neighbour. (min-content would not do: it counts the name's
+   longest word, which is exactly what is meant to give.) */
+.row-top > .row-left {
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+/* Row 1 fills up long before row 2 does: measured, it needs about 1500px for
+   every word and the drawing's name. So ძებნა, ჩანაცვლება and PDF ფონი go to
+   their icons here, well above row 2's 1150. */
+@media (max-width: 1500px) {
+  .row-top .btn-label {
+    display: none;
+  }
+}
+/* პრობლემები and ნაშთი keep their icon and count, and the word goes to the
+   tooltip, as ჭანჭიკები does above. */
+@media (max-width: 1180px) {
+  .problems-label,
+  .remaining-label {
+    display: none;
+  }
+}
+/* Tablet width: მარტივი keeps its eye (lit when on) and the view names sit
+   closer, which is what keeps the drawing's buttons on screen down to 768. */
+@media (max-width: 1060px) {
+  .simple-label {
+    display: none;
+  }
+  .row-top .seg button {
+    padding: 0 9px;
+  }
+}
+/* Narrower still the name would be a sliver of ellipsis; the dot and the
+   chevron stay as the way into the drawings menu, and the name is in the
+   browser tab. */
+@media (max-width: 920px) {
+  .doc-pick-name {
+    display: none;
+  }
+}
 /* The ჭანჭიკები button: crossed bars in the text colour, outline only. */
 .bolts-btn-icon rect {
   fill: none;

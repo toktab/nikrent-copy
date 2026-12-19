@@ -66,7 +66,8 @@ export function ProblemsButton() {
               : 'ნახაზზე პრობლემა არ მოიძებნა'
           }
         >
-          <Icon name={count ? 'warning' : 'check'} size={15} /> პრობლემები
+          <Icon name={count ? 'warning' : 'check'} size={15} />
+          <span className="problems-label">პრობლემები</span>
           <span className="problems-count">{count}</span>
         </button>
       )}

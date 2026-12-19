@@ -28,7 +28,8 @@ export function RemainingButton() {
       onClick={() => openDialog({ kind: 'remaining' })}
       title={shortages ? `ნაშთი - ${shortages} კომპონენტს მარაგი არ ჰყოფნის` : 'ნაშთი - მარაგი ამ ნახაზის შემდეგ'}
     >
-      <Icon name="sheet" /> ნაშთი
+      <Icon name="sheet" />
+      <span className="remaining-label">ნაშთი</span>
       {shortages > 0 && <span className="tab-badge">{shortages}</span>}
     </button>
   );

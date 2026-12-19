@@ -409,7 +409,7 @@ export function Header() {
                 : 'მარტივი რეჟიმი - მხოლოდ ხაზვა, გაზომვა, ელემენტები და რეკომენდაცია'
             }
           >
-            <Icon name="eye" size={14} /> მარტივი
+            <Icon name="eye" size={14} /> <span className="simple-label">მარტივი</span>
           </button>
 
           {/* Everything that is used once a session rather than once a minute.
