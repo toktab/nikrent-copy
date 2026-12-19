@@ -167,7 +167,10 @@ export function RecommendPanel({
             filters: span
               ? {
                   ...filters,
-                  keepPlaced: span.whole ? filters.keepPlaced : true,
+                  // A corner (კუთხეები) keeps what he placed by hand, whatever
+                  // the switch says: he set that side, the suggestions are
+                  // for the rest (the user, 2026-12-19).
+                  keepPlaced: span.whole && !span.corner ? filters.keepPlaced : true,
                   overhangEnds: 'none',
                   useStock: filters.useStock && hasStock,
                 }
@@ -372,6 +375,7 @@ export function RecommendPanel({
         <div className="alert rec-switch" style={{ margin: 0 }}>
           {span.whole ? (span.points.length > 2 ? 'არჩეულია კუთხე' : 'არჩეულია ერთი მხარე') : 'არჩეულია მონაკვეთი კუთხიდან კუთხემდე'} - {span.length} სმ. შეივსება
           მხოლოდ ის, დანარჩენი ხაზი ხელუხლებელი რჩება.
+          {span.corner && ' ხელით დასმული ელემენტები ყველა ვარიანტში ადგილზე რჩება - ივსება მხოლოდ დანარჩენი.'}
           {/* Which side the panels go: worked out from the whole drawing, and
               turned by hand where that is wrong (the user, 2026-11-01). */}
           <span className="pen-face" role="group" aria-label="მონაკვეთის მხარე">
