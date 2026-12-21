@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { cornerMarks, innerCornerPieces } from '../lib/cornerFill';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type {
@@ -620,6 +621,12 @@ export interface EditorState {
    */
   selectedSpan: LineSpan | null;
   /**
+   * კუთხეები corners whose colour was turned by a click, key (`cornerKey`) to
+   * green. Not saved: it is the question of one sitting, and the profiles the
+   * button puts down are what stays (the user, 2026-12-21).
+   */
+  cornerColors: Record<string, boolean>;
+  /**
    * What a press on the surface does. The pen draws the layout; select does
    * everything else. Deliberately not persisted: reopening the app in a mode
    * that swallows clicks would be baffling.
@@ -1069,6 +1076,13 @@ export interface EditorState {
   /** Pick out one leg or one junction of a run. */
   selectSketchPart: (part: EditorState['selectedSketchPart']) => void;
   setSelectedSpan: (span: LineSpan | null) => void;
+  /** Turns one კუთხეები corner green (filled by the button) or red. */
+  turnCorner: (key: string, green: boolean) => void;
+  /**
+   * The კუთხეები button: a შიდა კუთხე profile of `height` into every green
+   * corner that has none. `missing` when the catalog has no such profile.
+   */
+  fillInnerCorners: (height: number) => { added: number; missing: boolean };
   /** Put a new junction on an existing leg, at a point already on it. */
   insertSketchVertex: (
     pathId: string,
@@ -1357,6 +1371,7 @@ export const useEditorStore = create<EditorState>()(
         selectedSketchIds: [],
         selectedSketchPart: null,
         selectedSpan: null,
+        cornerColors: {},
         tool: 'select',
         dotCut: false,
         measureFirst: null,
@@ -3622,6 +3637,26 @@ export const useEditorStore = create<EditorState>()(
           }),
 
         setSelectedSpan: (span) => set({ selectedSpan: span }),
+
+        turnCorner: (key, green) => set((s) => ({ cornerColors: { ...s.cornerColors, [key]: green } })),
+
+        fillInnerCorners: (height) => {
+          const s = get();
+          const marks = cornerMarks(s.sketch, s.cornerColors);
+          const { add, missing } = innerCornerPieces(marks, s.materials, s.pieces, height);
+          if (!add.length) return { added: 0, missing };
+          // Placed as by hand, not as a recommendation's: the corners come
+          // first and the fill works round them (the architect's order,
+          // 2026-10-30), so a later fill must keep them.
+          commit((st) => ({
+            pieces: [...st.pieces, ...add],
+            selectedIds: add.map((p) => p.id),
+            selectedSketchIds: [],
+            selectedSketchPart: null,
+            selectedSpan: null,
+          }));
+          return { added: add.length, missing: false };
+        },
 
         selectSketchMany: (ids, additive = false) =>
           set((s) => ({

@@ -5,7 +5,8 @@ import { isHorizontal, legLength, pathLength, segments, type SegmentHit } from '
 import type { Point } from '../lib/sketch';
 import { legDir, leftNormal, outwardSide, sidesFromNeighbours } from '../lib/sketchFill';
 import type { SketchPath } from '../types';
-import { cornerKinds, type CornerKind, type LineSpan } from '../lib/span';
+import type { LineSpan } from '../lib/span';
+import { cornerMarks, tintSize, type CornerMark } from '../lib/cornerFill';
 
 /**
  * The drawn layout, under the formwork.
@@ -42,6 +43,11 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
   // The კუთხეები tab open: every corner marked, green where it fills and red
   // where it does not (the user, 2026-12-21).
   const cornersOn = useEditorStore((s) => s.inspectorOpen && s.inspectorTab === 'corners');
+  const cornerColors = useEditorStore((s) => s.cornerColors);
+  const marks = useMemo(
+    () => (cornersOn ? cornerMarks(sketch, cornerColors) : []),
+    [cornersOn, sketch, cornerColors],
+  );
 
   /**
    * Which way each line's panels will stand, worked out across the whole
@@ -103,12 +109,9 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
         </g>
       ))}
 
-      {cornersOn &&
-        sketch.map((path, i) =>
-          cornerKinds(path, sides[i] ?? outwardSide(path)).map((c) => (
-            <CornerTint key={`${path.id}:${c.x}:${c.y}`} corner={c} hair={hair} />
-          )),
-        )}
+      {marks.map((c) => (
+        <CornerTint key={c.key} corner={c} hair={hair} />
+      ))}
 
       {/* The stretch picked out of the line, corner to corner - what the
           recommendation tab is filling. */}
@@ -201,26 +204,20 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
  */
 /**
  * A corner's mark while კუთხეები is open: a see-through square in the quarter
- * its panels stand in - inside the bend, green, for a corner the tab fills;
- * outside it, red, for one it leaves. 25 cm a side, so it reads as the place
- * the corner profile goes, and never less than a few pixels.
+ * its panels stand in - where the შიდა კუთხე profile would go. Green, the
+ * button fills it; red, it does not. A click on it turns the colour.
  */
-function CornerTint({ corner: c, hair }: { corner: CornerKind; hair: number }) {
-  const s = Math.max(25, hair * 14);
-  // Inside the bend is between the two legs; outside it, the opposite quarter.
-  const k = c.works ? s : -s;
-  const u = { x: c.back.x * k, y: c.back.y * k };
-  const w = { x: c.on.x * k, y: c.on.y * k };
-  const pts = [
-    [c.x, c.y],
-    [c.x + u.x, c.y + u.y],
-    [c.x + u.x + w.x, c.y + u.y + w.y],
-    [c.x + w.x, c.y + w.y],
-  ];
+function CornerTint({ corner: c, hair }: { corner: CornerMark; hair: number }) {
+  const s = tintSize(hair);
+  const x = c.diag.x > 0 ? c.x : c.x - s;
+  const y = c.diag.y > 0 ? c.y : c.y - s;
   return (
-    <polygon
-      className={`corner-tint ${c.works ? 'works' : 'skips'}`}
-      points={pts.map((p) => p.join(',')).join(' ')}
+    <rect
+      className={`corner-tint ${c.green ? 'works' : 'skips'}`}
+      x={x}
+      y={y}
+      width={s}
+      height={s}
       strokeWidth={hair}
     />
   );
