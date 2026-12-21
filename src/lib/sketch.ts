@@ -472,3 +472,43 @@ export function removeVertex(path: SketchPath, index: number): SketchPath | null
   if (n < floor) return null;
   return { ...path, points: path.points.filter((_, i) => i !== index) };
 }
+
+/**
+ * A point on one leg, slid to the nearest `step` along it - where a dot put
+ * down with the წერტილები tool lands. Exported for the canvas, which shows
+ * the dot before the click and has to show it exactly where the click puts it.
+ */
+export function pointOnLeg(a: Point, b: Point, at: Point, step: number): Point {
+  return alongLeg(a, b, closestOnLeg(a, b, at), step);
+}
+
+/**
+ * Cut one leg out of a run - the stretch between two dots (the user,
+ * 2026-12-21: put two dots on a line, take out what lies between them, then
+ * draw on from there).
+ *
+ * An open run falls into the part before the leg and the part after it; a
+ * closed room opens at the cut, its points rotated so the new run starts just
+ * past the gap and goes all the way round to just before it. A part left with
+ * a single point is no line and is dropped. The first part keeps the run's id,
+ * so whatever refers to the line (its face, its selection) stays with the
+ * bigger share of it more often than not; the second gets `newId`.
+ */
+export function cutLeg(path: SketchPath, index: number, newId: string): SketchPath[] {
+  const legs = segments(path);
+  if (index < 0 || index >= legs.length) return [path];
+  const n = path.points.length;
+  const { closed: _closed, ...rest } = path;
+  if (path.closed) {
+    // Leg `index` runs from point index to point index + 1 (wrapping), so the
+    // opened run starts at index + 1 and ends at index.
+    const points = Array.from({ length: n }, (_, k) => path.points[(index + 1 + k) % n]);
+    return points.length >= 2 ? [{ ...rest, points }] : [];
+  }
+  const before = path.points.slice(0, index + 1);
+  const after = path.points.slice(index + 1);
+  const out: SketchPath[] = [];
+  if (before.length >= 2) out.push({ ...rest, points: before });
+  if (after.length >= 2) out.push({ ...rest, id: out.length ? newId : path.id, points: after });
+  return out;
+}

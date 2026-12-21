@@ -37,6 +37,7 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
   const span = useEditorStore((s) => s.selectedSpan);
   const penPoints = useEditorStore((s) => s.penPoints);
   const tool = useEditorStore((s) => s.tool);
+  const dotCut = useEditorStore((s) => s.dotCut);
   const zoom = useEditorStore((s) => s.zoom);
 
   /**
@@ -67,6 +68,10 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
   // drawing there was nothing to render and so nothing to aim with.
   if (!sketch.length && !penPoints.length && !(tool === 'pen' && preview)) return null;
   const chosen = new Set(selected);
+  // One stretch picked out of one line: only that stretch is drawn picked, not
+  // the whole line around it (the user, 2026-12-21). A double click picks the
+  // whole line, and then all of it lights up.
+  const partOnly = !!part && selected.length === 1 && selected[0] === part.pathId;
   const hair = 1.5 / zoom;
 
   // The leg the new junction would land on, for measuring against its ends.
@@ -87,10 +92,10 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
           <PathShape
             path={path}
             side={sides[i] ?? outwardSide(path)}
-            chosen={chosen.has(path.id)}
+            chosen={chosen.has(path.id) && !partOnly}
             hair={hair}
             hover={hover?.pathId === path.id ? hover : null}
-            part={part?.pathId === path.id ? part : null}
+            part={part?.pathId === path.id && chosen.has(path.id) ? part : null}
           />
         </g>
       ))}
@@ -110,6 +115,17 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
           a measurement — "a wall goes off 120 from that corner" — so the two
           numbers have to be there before the click, not after it. */}
       {addAt && <AddMark at={addAt} leg={hoveredLeg} hair={hair} />}
+
+      {/* The წერტილები tool on a dot already there: the length either side of
+          it, so a dot put down earlier can be read back the same way. */}
+      {tool === 'dots' && hoveredPath && hover?.vertex !== undefined && (
+        <DotLengths path={hoveredPath} vertex={hover.vertex} hair={hair} />
+      )}
+
+      {/* Cutting: the stretch a click would take out, in red, with its length. */}
+      {tool === 'dots' && dotCut && hoveredLeg && hover?.vertex === undefined && (
+        <CutMark leg={hoveredLeg} hair={hair} />
+      )}
 
       {/* The path in progress: same geometry, drawn as provisional. */}
       {tool === 'pen' && penPoints.length > 0 && (
@@ -482,6 +498,35 @@ function CloseGuide({
       >
         {onAxis ? `დახურვამდე ${away} სმ` : `${away} სმ`}
       </text>
+    </g>
+  );
+}
+
+/**
+ * The two lengths either side of a dot already on a line - the legs it joins,
+ * each labelled at its middle.
+ */
+function DotLengths({ path, vertex, hair }: { path: SketchPath; vertex: number; hair: number }) {
+  const n = path.points.length;
+  const at = path.points[vertex];
+  const prev = vertex > 0 ? path.points[vertex - 1] : path.closed && n > 2 ? path.points[n - 1] : null;
+  const next = vertex < n - 1 ? path.points[vertex + 1] : path.closed && n > 2 ? path.points[0] : null;
+  return (
+    <g pointerEvents="none">
+      <circle className="sketch-add" cx={at.x} cy={at.y} r={hair * 3.4} strokeWidth={hair} />
+      {prev && <LegLabel a={prev} b={at} hair={hair} className="sketch-measure live" />}
+      {next && <LegLabel a={at} b={next} hair={hair} className="sketch-measure live" />}
+    </g>
+  );
+}
+
+/** The stretch between two dots that a click with ამოჭრა would take out. */
+function CutMark({ leg, hair }: { leg: [Point, Point]; hair: number }) {
+  const [a, b] = leg;
+  return (
+    <g pointerEvents="none">
+      <line className="sketch-cut" x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={hair * 5} />
+      <LegLabel a={a} b={b} hair={hair} className="sketch-measure live cut" extra="ამოჭრა" />
     </g>
   );
 }

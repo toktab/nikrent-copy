@@ -54,6 +54,7 @@ import { isCrocodile, isFrog, snapClamp } from '../lib/clamps';
 import { DEFAULT_WAREHOUSE, normalizeStock, withStockIn } from '../lib/inventory';
 import { planColumn } from '../lib/columnWizard';
 import {
+  cutLeg,
   insertVertex,
   moveSegment,
   moveVertex,
@@ -619,8 +620,14 @@ export interface EditorState {
    * What a press on the surface does. The pen draws the layout; select does
    * everything else. Deliberately not persisted: reopening the app in a mode
    * that swallows clicks would be baffling.
+   *
+   * `dots` is the წერტილები tool (the user, 2026-12-21): a click on a drawn
+   * line puts a dot (a junction) on it, and with `dotCut` a click takes out
+   * the stretch between two dots.
    */
-  tool: 'select' | 'pen' | 'measure';
+  tool: 'select' | 'pen' | 'measure' | 'dots';
+  /** the წერტილები tool cuts the stretch between two dots instead of placing a dot */
+  dotCut: boolean;
   /** the measure tool's first click, while the second is being placed */
   measureFirst: MeasureAnchor | null;
   /**
@@ -995,7 +1002,13 @@ export interface EditorState {
 
   // ── actions: the drawn layout ──
   /** Pick up the pen. The second argument also sets which face it draws. */
-  setTool: (tool: 'select' | 'pen' | 'measure', perimeter?: 'outer' | 'inner') => void;
+  setTool: (tool: 'select' | 'pen' | 'measure' | 'dots', perimeter?: 'outer' | 'inner') => void;
+  setDotCut: (on: boolean) => void;
+  /**
+   * Take one leg out of a run - the stretch between two dots. An open run
+   * falls in two, a closed one opens - see `cutLeg`.
+   */
+  cutSketchLeg: (pathId: string, index: number) => void;
   /** First click of a measured line, already snapped by the caller. */
   measureStart: (first: MeasureAnchor) => void;
   /** Second click: save the line, as one undoable step. */
@@ -1054,7 +1067,13 @@ export interface EditorState {
   selectSketchPart: (part: EditorState['selectedSketchPart']) => void;
   setSelectedSpan: (span: LineSpan | null) => void;
   /** Put a new junction on an existing leg, at a point already on it. */
-  insertSketchVertex: (pathId: string, index: number, at: Point) => void;
+  insertSketchVertex: (
+    pathId: string,
+    index: number,
+    at: Point,
+    /** carry the pen on from the new junction - false for the წერტილები tool */
+    carryPen?: boolean,
+  ) => void;
   /** Swing one leg of an open run to an exact bearing, in degrees. */
   setLegAngle: (pathId: string, index: number, deg: number) => void;
   /** Take out the selected junction, joining the two legs it divided. */
@@ -1336,6 +1355,7 @@ export const useEditorStore = create<EditorState>()(
         selectedSketchPart: null,
         selectedSpan: null,
         tool: 'select',
+        dotCut: false,
         measureFirst: null,
         measureReopened: null,
         selectedMeasureId: null,
@@ -3389,6 +3409,23 @@ export const useEditorStore = create<EditorState>()(
               : {}),
           })),
 
+        setDotCut: (on) => set({ dotCut: on }),
+
+        cutSketchLeg: (pathId, index) =>
+          commit((s) => {
+            const path = s.sketch.find((k) => k.id === pathId);
+            if (!path) return {};
+            const parts = cutLeg(path, index, uid('sk'));
+            const at = s.sketch.findIndex((k) => k.id === pathId);
+            const sketch = [...s.sketch.slice(0, at), ...parts, ...s.sketch.slice(at + 1)];
+            return {
+              sketch,
+              selectedSketchIds: [],
+              selectedSketchPart: null,
+              selectedSpan: null,
+            };
+          }),
+
         setPenPerimeter: (perimeter) => set({ penPerimeter: perimeter }),
 
         addSketchPaths: (paths) =>
@@ -3606,7 +3643,7 @@ export const useEditorStore = create<EditorState>()(
             selectedIds: part ? [] : s.selectedIds,
           })),
 
-        insertSketchVertex: (pathId, index, at) =>
+        insertSketchVertex: (pathId, index, at, carryPen = true) =>
           commit((s) => {
             const path = s.sketch.find((k) => k.id === pathId);
             if (!path) return {};
@@ -3619,7 +3656,8 @@ export const useEditorStore = create<EditorState>()(
               // ...and the pen carries on from it. Putting a junction somewhere
               // is almost always the first half of "and a wall goes off here";
               // making that a second, separate gesture would be ceremony.
-              penPoints: [on],
+              // Not with the წერტილები tool, which only puts dots down.
+              ...(carryPen ? { penPoints: [on] } : {}),
             };
           }),
 
@@ -3653,7 +3691,7 @@ export const useEditorStore = create<EditorState>()(
 
         selectSketch: (id, additive = false) =>
           set((s) => {
-            if (!id) return { selectedSketchIds: [] };
+            if (!id) return { selectedSketchIds: [], selectedSketchPart: null };
             if (!additive) {
               return { selectedSketchIds: [id], selectedIds: [], selectedMeasureId: null };
             }
