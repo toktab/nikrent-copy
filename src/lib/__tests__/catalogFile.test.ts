@@ -13,21 +13,21 @@ import { totalStock } from '../inventory';
 
 describe('seed catalog', () => {
   // 49, then 48 when შტირი 0.90 went, then 51 with the three დგარი kits (2026-12-12),
-  // then 50 when the ჯონი corner left the defaults (2026-12-21).
+  // then 50 when the ჯონი corner left the defaults, 49 with waler 600 (2026-12-21).
   it('has the 41 Du materials and the 4 ჭანჭიკი parts the count names', () => {
-    expect(createSeedMaterials()).toHaveLength(50);
+    expect(createSeedMaterials()).toHaveLength(49);
   });
 
   it('gives every material a unique id', () => {
     const ids = createSeedMaterials().map((m) => m.id);
-    expect(new Set(ids).size).toBe(50);
+    expect(new Set(ids).size).toBe(49);
   });
 
   it('keeps the documented sizes', () => {
     const seeds = createSeedMaterials();
     const byName = (n: string) => seeds.find((m) => m.name === n)!;
     expect(byName('პანელი 45*300')).toMatchObject({ w: 45, h: 300, category: 'panel' });
-    expect(byName('waler 600')).toMatchObject({ w: 600, h: 12, category: 'waler' });
+    expect(byName('waler 600')).toBeUndefined();
     expect(byName('ჭანჭიკი (შტირი 150 სმ)')).toMatchObject({ w: 150, h: 3, category: 'rod' });
   });
 

@@ -41,7 +41,6 @@ const WORKBOOK_ORDER = [
   'waler-120',
   'waler-150',
   'waler-300',
-  'waler-600',
   'corner-outer-300',
   'post-100',
   'post-200',
