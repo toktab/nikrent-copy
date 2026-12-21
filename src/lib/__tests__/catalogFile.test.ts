@@ -13,14 +13,14 @@ import { totalStock } from '../inventory';
 
 describe('seed catalog', () => {
   // 49, then 48 when შტირი 0.90 went, then 51 with the three დგარი kits (2026-12-12),
-  // then 50 when the ჯონი corner left the defaults, 49 with waler 600 (2026-12-21).
+  // then 50 when the ჯონი corner left the defaults, 49 with waler 600, 48 with ჩამკეტი fix (2026-12-21).
   it('has the 41 Du materials and the 4 ჭანჭიკი parts the count names', () => {
-    expect(createSeedMaterials()).toHaveLength(49);
+    expect(createSeedMaterials()).toHaveLength(48);
   });
 
   it('gives every material a unique id', () => {
     const ids = createSeedMaterials().map((m) => m.id);
-    expect(new Set(ids).size).toBe(49);
+    expect(new Set(ids).size).toBe(48);
   });
 
   it('keeps the documented sizes', () => {

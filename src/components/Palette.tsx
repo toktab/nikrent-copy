@@ -22,12 +22,13 @@ const SIMPLE_CATEGORIES: ReadonlySet<Category> = new Set<Category>(['panel', 'fi
 /** Left-hand material palette: search, grouped list, drag source, inline stock. */
 /**
  * Built-ins kept off the list (the user, 2026-12-21): the ვოლერის შტირის თავის
- * ჩასაკეტი, counted with each waler, and the პანელზე სამაგრი კომპლექტი. Both
+ * ჩასაკეტი, counted with each waler, the პანელზე სამაგრი კომპლექტი and the
+ * ძირის სამაგრი. All
  * stay in the catalog, so the waler counts, the PDF, the ჭანჭიკები menu and
  * the architect's workbook still name them; nothing here touches the დგარი
  * kits.
  */
-const LIST_HIDDEN = new Set(['waler-rod-lock', 'acc-panel-clamp-set']);
+const LIST_HIDDEN = new Set(['waler-rod-lock', 'acc-panel-clamp-set', 'acc-base-clamp']);
 
 export function Palette() {
   const materials = useEditorStore((s) => s.materials);
@@ -207,8 +208,8 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
 
   // A კონექტორი's 8 × 8 is only the size its disc is drawn at, not a size of
   // the part (its length is in the name) - so the row leaves it out (the
-  // user, 2026-12-21).
-  const connector = m.name.includes('კონექტორ');
+  // user, 2026-12-21). The same for the პანელის ბეტონზე სამაგრი's 6 × 6.
+  const connector = m.name.includes('კონექტორ') || m.id === 'acc-panel-concrete-anchor';
 
   return (
     <div className={`mat${shortage && !simple ? ' shortage' : ''}`}>

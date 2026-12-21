@@ -72,7 +72,6 @@ const WORKBOOK_ORDER = [
   'filler-10x300',
   'filler-5x150',
   'filler-5x300',
-  'acc-latch-fix',
   'acc-latch-adjustable',
   'acc-base-clamp',
   'acc-scaffold-foot',
