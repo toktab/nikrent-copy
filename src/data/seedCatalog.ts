@@ -40,7 +40,6 @@ const SEEDS: Seed[] = [
   ['corner-outer-300', 'გარე კუთხე 300', 'corner', 10, 300, 'L', 0.1],
   ['corner-inner-20x20x150', 'შიდა კუთხე 20*20*150', 'corner', 20, 150, 'L'],
   ['corner-inner-20x20x300', 'შიდა კუთხე 20*20*300', 'corner', 20, 300, 'L'],
-  ['corner-inner-20x20x300-joni', 'შიდა კუთხე 20*20*300 ჯონი', 'corner', 20, 300, 'L'],
   ['corner-plate', 'კუთხის თეფში', 'corner', 15, 15, 'rect'],
   ['corner-connector', 'კუთხის კონექტორი', 'corner', 8, 8, 'rect'],
   // Was "კუთხის კონექტორი 40სმ": it is the whole-head შტირი 40 სმ, drawn as

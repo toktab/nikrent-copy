@@ -12,8 +12,12 @@ const REACHES = [30, 45, 60, 90, 120, 150];
  * After ხაზვა, click a corner of a drawn line (or pick a line and choose one
  * of its corners below): the corner and a stretch of each leg either side of
  * it become the question, and the same ranked suggestions as რეკომენდაცია -
- * with its დაზოგე / გამოიყენე chips - answer it. გარე by default, the panels
- * outside the line; შიდა turns them in.
+ * with its დაზოგე / გამოიყენე chips - answer it.
+ *
+ * The tab is for the შიდა კუთხე (the user, 2026-12-21): it opens on the side
+ * inside the bend, where the inner corner profile stands, whichever way the
+ * line goes round. გარე კუთხე, the outside of the bend, is still one click
+ * away but is no longer where it starts.
  */
 export function CornersPanel() {
   const sketch = useEditorStore((s) => s.sketch);
@@ -24,7 +28,8 @@ export function CornersPanel() {
   const setSelectedSpan = useEditorStore((s) => s.setSelectedSpan);
   const span = useEditorStore((s) => s.selectedSpan);
   const [reach, setReach] = useState(90);
-  const [face, setFace] = useState<'outer' | 'inner'>('outer');
+  /** which side of the bend: შიდა კუთხე (inside it, the default) or გარე კუთხე */
+  const [face, setFace] = useState<'inside' | 'outside'>('inside');
   const pieces = useEditorStore((s) => s.pieces);
   const materials = useEditorStore((s) => s.materials);
   /** the corner the side was last read for - see the effect below */
@@ -51,11 +56,12 @@ export function CornersPanel() {
       sideReadFor.current = key;
       const hand = handSide(made, pieces, materials);
       if (hand) {
-        side = hand === made.outer ? 'outer' : 'inner';
+        side = hand === made.inside ? 'inside' : 'outside';
         if (side !== face) setFace(side);
       }
     }
-    setSelectedSpan(made ? { ...made, side: side === 'outer' ? made.outer : (-made.outer as 1 | -1) } : null);
+    const inside = made?.inside ?? 1;
+    setSelectedSpan(made ? { ...made, side: side === 'inside' ? inside : (-inside as 1 | -1) } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, path?.id, vertex?.x, vertex?.y, reach, face, sketch]);
 
@@ -101,8 +107,8 @@ export function CornersPanel() {
             <span className="pen-face">
               {(
                 [
-                  ['outer', 'გარე'],
-                  ['inner', 'შიდა'],
+                  ['inside', 'შიდა კუთხე'],
+                  ['outside', 'გარე კუთხე'],
                 ] as const
               ).map(([k, label]) => (
                 <button

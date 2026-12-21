@@ -37,6 +37,13 @@ export interface LineSpan {
    * (the user, 2026-12-19)
    */
   corner?: boolean;
+  /**
+   * For a corner: the side inside its bend - where a შიდა კუთხე profile
+   * stands. The კუთხეები tab works on that side first (the user, 2026-12-21);
+   * it is the outline's inner side at an ordinary corner and its outer side
+   * at a re-entrant one, which is why it is read from the bend, not the line.
+   */
+  inside?: 1 | -1;
 }
 
 /** Shorter than this between two pieces is a placing error, not a stretch to fill. */
@@ -303,7 +310,21 @@ export function cornerSpan(
   const b = back(v, next);
   const outer = outwardSide({ ...chain, perimeter: 'outer' });
   const length = Math.hypot(v.x - a.x, v.y - a.y) + Math.hypot(b.x - v.x, b.y - v.y);
-  return { pathId, points: [a, { ...v }, b], side: outer, outer, length: Math.round(length * 10) / 10, whole: true, corner: true };
+  // The bend turns toward its inside: the second leg's direction against the
+  // first leg's left normal (dy, -dx) - the same left normal `side` counts
+  // from. A point with no turn falls back to the line's inner side.
+  const turn = (next.x - v.x) * (v.y - prev.y) - (next.y - v.y) * (v.x - prev.x);
+  const inside = (turn > 0 ? 1 : turn < 0 ? -1 : -outer) as 1 | -1;
+  return {
+    pathId,
+    points: [a, { ...v }, b],
+    side: inside,
+    outer,
+    inside,
+    length: Math.round(length * 10) / 10,
+    whole: true,
+    corner: true,
+  };
 }
 
 /** The corners of a drawn line, as points - what the კუთხეები tab lists to pick from. */

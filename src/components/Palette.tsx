@@ -195,6 +195,11 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
     }
   };
 
+  // A კონექტორი's 8 × 8 is only the size its disc is drawn at, not a size of
+  // the part (its length is in the name) - so the row leaves it out (the
+  // user, 2026-12-21).
+  const connector = m.name.includes('კონექტორ');
+
   return (
     <div className={`mat${shortage && !simple ? ' shortage' : ''}`}>
       {/* Only this part is draggable, so the stock input stays clickable. */}
@@ -209,7 +214,7 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
           setDraggingMaterial(m.id);
         }}
         onDragEnd={() => setDraggingMaterial(null)}
-        title={`${m.name} - ${m.w} × ${m.h} სმ`}
+        title={connector ? m.name : `${m.name} - ${m.w} × ${m.h} სმ`}
       >
         {/* A დგარი kit in a gold frame, so it is never taken for a loose part (2026-12-12). */}
         {POST_KIT_PARTS[m.id] ? (
@@ -222,7 +227,7 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
         <div className="info">
           <div className="nm">{m.name}</div>
           <div className="dim">
-            {m.w} × {m.h} სმ
+            {!connector && `${m.w} × ${m.h} სმ`}
             {used > 0 && <span className="used-chip">{used}</span>}
           </div>
         </div>
