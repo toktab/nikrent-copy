@@ -115,7 +115,6 @@ export const BOLT_INFO: Record<BoltInfoId, BoltInfo> = {
     ],
     needs: [
       { id: 'nuts', note: '2 თითოზე - ორივე ბოლოზე' },
-      { id: 'latches', note: '300-ზე 8, 150 / 90-ზე 2 ერთ ადგილზე' },
     ],
     usedBy: ['panel'],
   },
@@ -232,7 +231,7 @@ export const BOLT_INFO: Record<BoltInfoId, BoltInfo> = {
     count: 'შიდა კუთხის ადგილები × 5 / 2 + ვოლერები × 2 - ერთ სტრიქონში.',
     example: 'გარე: პანელი | პანელი ↔ შიდა: კუთხის ფეხი | პანელი; ან ცალმხრივი პანელის ვოლერი',
     placing: WORKED,
-    tips: ['შიდა კუთხეში ჩამკეტი fix არ სჭირდება.', SIZE],
+    tips: [SIZE],
     notConfuse: [
       { id: 'halfHead', note: 'წაჭრილი (ვარდისფერი) - გარე კუთხეში ჩ10-ით' },
       { id: 'rods', note: 'ჩვეულებრივი შტირი ორ პანელის შეერთებას შორის' },
@@ -326,7 +325,6 @@ export const BOLT_INFO: Record<BoltInfoId, BoltInfo> = {
     ],
     notConfuse: [
       { id: 'crocodiles', note: 'ჩაკერებით შეერთებაზე - ნიანგი' },
-      { id: 'latches', note: 'ჩამკეტი fix შტირს მიყვება' },
     ],
     needs: [],
     usedBy: ['panel', 'outerCorner'],

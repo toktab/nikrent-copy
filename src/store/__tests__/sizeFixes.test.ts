@@ -100,6 +100,13 @@ describe('the ბეტონზე სამაგრი and the დამჭ�
     expect(p.materialId).toBe('acc-panel-concrete-anchor');
   });
 
+  it('folds the parts taken out on 2026-12-21 into the ones kept', () => {
+    const moved = (id: string) => retiredPieces([{ id: 'a', materialId: id, x: 0, y: 0, rot: 0 }])[0].materialId;
+    expect(moved('acc-latch-fix')).toBe('acc-frog');
+    expect(moved('corner-inner-20x20x300-joni')).toBe('corner-inner-20x20x300');
+    expect(moved('waler-600')).toBe('waler-300');
+  });
+
   it('brings a saved 12 × 12 სამაგრი to the 6 × 6 it is drawn at', () => {
     const materials = createSeedMaterials();
     const m = materials.find((x) => x.id === 'acc-panel-concrete-anchor')!;

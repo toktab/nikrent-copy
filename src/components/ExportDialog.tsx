@@ -672,13 +672,6 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
                 disabledWhy={boltWhy(bolts.nuts)}
               />
               <Check
-                label="ჩამკეტი fix"
-                count={bolts.latches}
-                checked={vis.latches}
-                onChange={set('latches')}
-                disabledWhy={boltWhy(bolts.latches)}
-              />
-              <Check
                 label="პანელის ბეტონზე სამაგრი"
                 note="ხელით დასმული, ცალმხრივ პანელზე"
                 count={bolts.holders}

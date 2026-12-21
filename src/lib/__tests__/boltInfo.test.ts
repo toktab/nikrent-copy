@@ -18,7 +18,8 @@ describe('ჭანჭიკი cards', () => {
       for (const n of BOLT_INFO[id].needs) expect(ids).toContain(n.id);
       for (const u of BOLT_INFO[id].usedBy) expect(ids).toContain(u);
     }
-    expect(BOLT_INFO.rods.needs.map((n) => n.id)).toEqual(['nuts', 'latches']);
+    // No ჩამკეტი fix any more - it is the ბაყაყი (2026-12-21).
+    expect(BOLT_INFO.rods.needs.map((n) => n.id)).toEqual(['nuts']);
     expect(BOLT_INFO.nuts.usedBy).toContain('rods');
   });
 

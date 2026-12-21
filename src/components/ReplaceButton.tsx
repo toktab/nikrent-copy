@@ -20,7 +20,6 @@ const BOLT_NAMES: Array<[BoltKindName, string]> = [
   ['connectors', 'კონექტორები'],
   ['rods', 'შტირები'],
   ['nuts', 'ქანჩი + დისკო'],
-  ['latches', 'ჩამკეტი fix'],
   ['holders', 'პანელის ბეტონზე სამაგრი'],
   ['crocodiles', 'ნიანგი'],
   ['frogs', 'ბაყაყი'],

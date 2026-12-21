@@ -73,7 +73,6 @@ const SEEDS: Seed[] = [
   // (2026-11-07) - a ჭანჭიკი kind of its own, placed by hand.
   ['acc-panel-concrete-anchor', 'პანელის ბეტონზე სამაგრი', 'acc', 6, 6, 'rect'],
   ['acc-nut-washer', 'ქანჩი + დისკო', 'acc', 8, 8, 'rect'],
-  ['acc-latch-fix', 'ჩამკეტი fix', 'acc', 10, 20, 'rect'],
   // ნიანგი across panel, ჩაკერება, panel; ბაყაყი across two panels - each
   // drawn along the back of the face (the user, 2026-11-07).
   ['acc-latch-adjustable', 'ნიანგი (ჩამკეტი რეგულირებადი)', 'acc', 24, 4, 'rect'],

@@ -326,6 +326,9 @@ const RETIRED_BUILTINS: Record<string, string> = {
   // waler 600 is out of the defaults too (the user, 2026-12-21); the longest
   // one left takes its pieces.
   'waler-600': 'waler-300',
+  // ჩამკეტი fix and ბაყაყი are one part with two names (the user,
+  // 2026-12-21): the ჩამკეტი fix goes, its pieces become ბაყაყი.
+  'acc-latch-fix': 'acc-frog',
 };
 
 /**

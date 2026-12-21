@@ -55,7 +55,6 @@ export const COMPANY_WEIGHTS: Readonly<Record<string, number>> = {
   'acc-crane-hook': 6.6,
   'acc-panel-clamp-set': 2.73,
   'acc-nut-washer': 1.1,
-  'acc-latch-fix': 1.2,
   'acc-latch-adjustable': 4.6,
   'acc-base-clamp': 3.05,
   'acc-scaffold-foot': 11,

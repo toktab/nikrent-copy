@@ -159,18 +159,6 @@ export function BoltsButton() {
           ქანჩი + დისკო
         </span>
       </MenuItem>
-      <MenuItem
-        title="შტირის ორივე მხარეს, კედლის გარე მხარეზე - შტირებს შორის: 8 300-ზე, 2 150 / 90-ზე"
-        trail={<KindTrail groups={groups.latches} on={on.latches} shown={shown.latches} onEye={() => toggleBoltKind('latches')} />}
-        onClick={() => toggleBoltKind('latches')}
-      >
-        <span className={`bolts-kind${shown.latches ? '' : ' off'}`}>
-          <svg className="latch-mark" width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
-            <ClampShape len={11} thick={4} px={0.7} />
-          </svg>
-          ჩამკეტი fix
-        </span>
-      </MenuItem>
       {/* ვოლერები: worked out behind every panel with nothing facing it -
           3 up a 300, 2 up a 150 / 90 - and what each one is bolted with. */}
       <MenuItem

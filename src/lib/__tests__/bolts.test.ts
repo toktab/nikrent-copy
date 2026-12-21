@@ -307,82 +307,18 @@ describe('the wing piece on a ქანჩი + დისკო', () => {
 });
 
 describe('ჩამკეტი fix', () => {
-  // Two faces of a wall along x, 21 cm of concrete between, a joint at x 90 on each.
+  // Gone (the user, 2026-12-21): it is the ბაყაყი under a second name. The
+  // rule finds nothing, the catalog has no such part, and an old one in a
+  // saved drawing turns into a ბაყაყი as it loads (sizeFixes.test.ts).
   const wall = () => [
     put('panel-90x300', 0, 0),
     put('panel-90x300', 90, 0),
     put('panel-90x300', 0, 30),
     put('panel-90x300', 90, 30),
   ];
-  const low = () => [
-    put('panel-75x150', 0, 0),
-    put('panel-75x150', 75, 0),
-    put('panel-75x150', 0, 30),
-    put('panel-75x150', 75, 30),
-  ];
-
-  it('goes with every შტირი, one column on the outside of each face it goes through', () => {
-    const spots = findLatches(wall(), byId);
-    expect(spots).toHaveLength(2);
-    const near = spots.find((s) => s.y < 20)!;
-    const far = spots.find((s) => s.y > 20)!;
-    // Face y 0..9 has the concrete towards +y, so out is -y and the clamp sits
-    // 2 cm in from y 0; the other face the mirror of it.
-    expect(near).toMatchObject({ x: 90, y: 2, rot: 270 });
-    expect(far).toMatchObject({ x: 90, y: 37, rot: 90 });
-  });
-
-  it('takes one between each pair of შტირი up a face: 4 + 4 on a 300, 1 + 1 on a 150 or a 90', () => {
-    const [s300] = findLatches(wall(), byId);
-    expect(s300.levels).toEqual([60, 120, 180, 240]);
-    expect(latchCount(wall(), byId)).toBe(8);
-    const [s150] = findLatches(low(), byId);
-    expect(s150.levels).toEqual([75]);
-    expect(latchCount(low(), byId)).toBe(2);
-  });
-
-  it('stays on the outside edge of the panel when a loose rod sticks out past it', () => {
-    // Two lone panels, no joint between them, and a 150 rod through both
-    // standing out far past each face - its nuts out at its tips.
-    const panels = [put('panel-90x300', 0, 0), put('panel-90x300', 0, 30)];
-    const rods = rodStack(byId.get('rod-150')!, { x: 45, y: 19.5, z: 0, rot: 90, h: 300, count: 5 }, [], () => `r${n++}`);
-    const spots = findLatches([...panels, ...rods], byId);
-    expect(spots.map((s) => ({ x: s.x, y: s.y })).sort((a, b) => a.y - b.y)).toEqual([
-      { x: 45, y: 2 },
-      { x: 45, y: 37 },
-    ]);
-  });
-
-  it('is only where a შტირი goes: none on a lone face, and none once the rod is taken off', () => {
-    const face = [put('panel-90x300', 0, 0), put('panel-90x300', 90, 0)];
-    expect(findLatches(face, byId)).toHaveLength(0);
-    const w = wall();
-    const [rod] = findRods(w, byId);
-    expect(latchCount(withRodOff(w, rod), byId)).toBe(0);
-  });
-
-  it('snaps onto the joint when placed by hand, and that joint stops counting by itself', () => {
-    const latch = latchMaterial(SEED_MATERIALS)!;
-    const spot = snapLatch({ x: 92, y: 5 }, wall(), byId, 15)!;
-    expect(spot).toMatchObject({ x: 90, y: 2 });
-    let n = 0;
-    const stack = latchStack(latch, spot, [], () => `l${n++}`);
-    expect(stack).toHaveLength(4);
-    expect(pieceCentre(stack[0], latch)).toEqual({ x: 90, y: 2 });
-    const placed = [...wall(), ...stack];
-    expect(openLatches(placed, byId)).toHaveLength(1);
-    expect(latchCount(placed, byId)).toBe(8);
-  });
-
-  it('is drawn in 3D as a small clamp on the outside of the face, with its wedge', () => {
-    const latch = latchMaterial(SEED_MATERIALS)!;
-    const [spot] = findLatches(wall(), byId).filter((s) => s.rot === 270);
-    const [piece] = latchStack(latch, spot, [], () => 'l');
-    const [clamp, wedge] = latchParts(piece, latch);
-    expect(clamp.material.id).toBe('acc-latch-fix:clamp');
-    expect(wedge.material.h).toBeGreaterThan(clamp.material.h);
-    // Out of the face, which is at y 0: the clamp stands in front of it.
-    const b = { y: clamp.piece.y, depth: clamp.material.depth };
-    expect(b.y + b.depth / 2).toBeLessThan(0);
+  it('is never worked out or counted, and is not in the catalog', () => {
+    expect(findLatches(wall(), byId)).toEqual([]);
+    expect(latchCount(wall(), byId)).toBe(0);
+    expect(SEED_MATERIALS.some((m) => m.id === 'acc-latch-fix')).toBe(false);
   });
 });

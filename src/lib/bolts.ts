@@ -1323,6 +1323,8 @@ export const LATCH_DEPTH_CM = 3;
 export const LATCH_TALL_CM = 5;
 /** In plan its middle is this far in from the outside of the face, cm - on the frame. */
 export const LATCH_IN_CM = 2;
+/** The ჩამკეტი fix rule switched off - see `findLatches`. */
+const LATCH_RETIRED = true;
 /** A placed latch stands on a spot if its middle is this close, cm. */
 const ON_JOINT_CM = 3;
 
@@ -1348,6 +1350,11 @@ function latchLevels(rodLevels: number[]): number[] {
 
 /** Every column of ჩამკეტი fix the drawing needs: one at each rod end, on its face. */
 export function findLatches(pieces: Piece[], byId: Map<string, Material>): LatchSpot[] {
+  // ჩამკეტი fix is gone (the user, 2026-12-21): it is the ბაყაყი under a
+  // second name, and the ბაყაყი rule already puts one on every panel joint.
+  // Kept as a function, finding nothing, so the drawing, the PDF and the
+  // counts that ask for it all get an empty answer.
+  if (LATCH_RETIRED) return [];
   const ends = rodEnds(pieces, byId);
   const walls: Rect[] = [];
   for (const p of pieces) {

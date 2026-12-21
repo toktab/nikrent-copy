@@ -26,11 +26,11 @@ const wall = (z?: number) => [
 ];
 
 describe('planMarks - what the plan and the printed sheet draw', () => {
-  it('draws a rod spot, a ქანჩი + დისკო on each of its two ends and a ჩამკეტი fix on each face', () => {
+  it('draws a rod spot and a ქანჩი + დისკო on each of its two ends - no ჩამკეტი fix (2026-12-21)', () => {
     const marks = planMarks(wall(), byId);
     expect(marks.rods).toHaveLength(1);
     expect(marks.nuts).toHaveLength(2);
-    expect(marks.latches).toHaveLength(2);
+    expect(marks.latches).toHaveLength(0);
   });
 
   it('draws a stacked course once in plan, while the count keeps both courses', () => {
@@ -109,7 +109,7 @@ describe('boltGroups - places on the plan × how many at each = in all', () => {
     const g = boltGroups(wall(), byId);
     expect(groupsText(g.rods)).toBe('1 × 5 = 5');
     expect(groupsText(g.nuts)).toBe('2 × 5 = 10');
-    expect(groupsText(g.latches)).toBe('2 × 4 = 8');
+    expect(groupsText(g.latches)).toBe('0');
     expect(groupsText(g.connectors)).toBe('0');
   });
 
@@ -137,7 +137,7 @@ describe('boltKindOf', () => {
     expect(boltKindOf(byId.get('corner-connector')!)).toBe('connectors');
     expect(boltKindOf(byId.get('rod-60')!)).toBe('rods');
     expect(boltKindOf(byId.get('acc-nut-washer')!)).toBe('nuts');
-    expect(boltKindOf(byId.get('acc-latch-fix')!)).toBe('latches');
+    expect(byId.has('acc-latch-fix')).toBe(false);
     expect(boltKindOf(byId.get('acc-latch-adjustable')!)).toBe('crocodiles');
     expect(boltKindOf(byId.get('acc-frog')!)).toBe('frogs');
     expect(boltKindOf(byId.get('panel-90x300')!)).toBeNull();
