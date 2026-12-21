@@ -20,6 +20,15 @@ import { boltInfoOf } from '../lib/boltInfo';
 const SIMPLE_CATEGORIES: ReadonlySet<Category> = new Set<Category>(['panel', 'filler', 'corner']);
 
 /** Left-hand material palette: search, grouped list, drag source, inline stock. */
+/**
+ * Built-ins kept off the list (the user, 2026-12-21): the ვოლერის შტირის თავის
+ * ჩასაკეტი, counted with each waler, and the პანელზე სამაგრი კომპლექტი. Both
+ * stay in the catalog, so the waler counts, the PDF, the ჭანჭიკები menu and
+ * the architect's workbook still name them; nothing here touches the დგარი
+ * kits.
+ */
+const LIST_HIDDEN = new Set(['waler-rod-lock', 'acc-panel-clamp-set']);
+
 export function Palette() {
   const materials = useEditorStore((s) => s.materials);
   const pieces = useEditorStore((s) => s.pieces);
@@ -64,6 +73,7 @@ export function Palette() {
     return materials.filter(
       (m) =>
         !POST_KIT_PARTS[m.id] &&
+        !LIST_HIDDEN.has(m.id) &&
         (boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') &&
         (!f || m.name.toLowerCase().includes(f)),
     );
