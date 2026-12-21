@@ -8008,3 +8008,12 @@ kbd {
     display: none;
   }
 }
+
+/* A row hidden with ⋯ → დამალვა, while დამალულის ჩვენება shows it (2026-12-21). */
+.mat.hidden-row {
+  opacity: 0.45;
+}
+.palette-hidden-toggle {
+  margin-top: 8px;
+  justify-content: center;
+}

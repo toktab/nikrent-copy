@@ -258,6 +258,8 @@ const PREF_KEYS = [
   'surfaceView',
   'hiddenLines',
   'paletteOpen',
+  'paletteHidden',
+  'paletteOrder',
   'inspectorOpen',
   'inspectorTab',
   'simpleMode',
@@ -540,6 +542,14 @@ export interface EditorState {
   hiddenLines: HiddenLineMode;
   /** side panels can be folded away to give the canvas room on small screens */
   paletteOpen: boolean;
+  /**
+   * The left list as the user arranged it (2026-12-21): ids hidden from it
+   * with ⋯ → დამალვა, and ids in the order ⋯ → ზემოთ / ქვემოთ put them (a
+   * group's own order where an id is missing). A view setting, kept with the
+   * other preferences; the catalog itself is untouched.
+   */
+  paletteHidden: string[];
+  paletteOrder: string[];
   inspectorOpen: boolean;
   /** which inspector tab is showing — in the store so the shortage bar can
       open the drawing's bill of materials on the row that is short */
@@ -979,6 +989,13 @@ export interface EditorState {
   setSurfaceView: (view: ViewAxis) => void;
   setHiddenLines: (mode: HiddenLineMode) => void;
   setPaletteOpen: (on: boolean) => void;
+  /** Hides one row of the left list, or brings it back. */
+  setPaletteHidden: (id: string, hidden: boolean) => void;
+  /**
+   * Moves `id` one place up (-1) or down (+1) among `group`, the ids of its
+   * group as the list shows them now.
+   */
+  movePaletteItem: (id: string, dir: -1 | 1, group: string[]) => void;
   setInspectorOpen: (on: boolean) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   setPaletteQuery: (q: string) => void;
@@ -1425,6 +1442,8 @@ export const useEditorStore = create<EditorState>()(
         hiddenLines: 'hide',
         // Start folded on a phone-ish window so the canvas is usable at all.
         paletteOpen: typeof window === 'undefined' || window.innerWidth > 900,
+        paletteHidden: [],
+        paletteOrder: [],
         inspectorOpen: typeof window === 'undefined' || window.innerWidth > 1100,
         inspectorTab: 'bom',
         showGaps: false,
@@ -3264,6 +3283,26 @@ export const useEditorStore = create<EditorState>()(
 
         setHiddenLines: (mode) => set({ hiddenLines: mode }),
         setPaletteOpen: (on) => set({ paletteOpen: on }),
+
+        setPaletteHidden: (id, hidden) =>
+          set((s) => ({
+            paletteHidden: hidden
+              ? [...new Set([...s.paletteHidden, id])]
+              : s.paletteHidden.filter((x) => x !== id),
+          })),
+
+        movePaletteItem: (id, dir, group) =>
+          set((s) => {
+            const i = group.indexOf(id);
+            const j = i + dir;
+            if (i < 0 || j < 0 || j >= group.length) return {};
+            const next = [...group];
+            [next[i], next[j]] = [next[j], next[i]];
+            // The group written whole, after everything else kept: its ids are
+            // then all ranked, and other groups' ranks do not move.
+            const mine = new Set(next);
+            return { paletteOrder: [...s.paletteOrder.filter((x) => !mine.has(x)), ...next] };
+          }),
         setInspectorOpen: (on) => set({ inspectorOpen: on }),
         setInspectorTab: (tab) => set({ inspectorTab: tab }),
         setPaletteQuery: (q) => set({ paletteQuery: q }),

@@ -1,6 +1,6 @@
 import { POST_KIT_PARTS } from '../lib/postKits';
 import { keepWheelOffNumber } from '../lib/numberField';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Category, Material } from '../types';
 import { useEditorStore } from '../store/useEditorStore';
 import { ADMIN_ONLY_TITLE, useCanManageCatalog } from '../store/useAuthStore';
@@ -19,20 +19,19 @@ import { boltInfoOf } from '../lib/boltInfo';
  */
 const SIMPLE_CATEGORIES: ReadonlySet<Category> = new Set<Category>(['panel', 'filler', 'corner']);
 
-/** Left-hand material palette: search, grouped list, drag source, inline stock. */
 /**
  * Built-ins kept off the list (the user, 2026-12-21): the ვოლერის შტირის თავის
  * ჩასაკეტი, counted with each waler, the პანელზე სამაგრი კომპლექტი and the
- * ძირის სამაგრი. All
- * stay in the catalog, so the waler counts, the PDF, the ჭანჭიკები menu and
- * the architect's workbook still name them; nothing here touches the დგარი
- * kits.
+ * ძირის სამაგრი. All stay in the catalog, so the waler counts, the PDF, the
+ * ჭანჭიკები menu and the architect's workbook still name them; nothing here
+ * touches the დგარი kits.
  */
 /** The კუთხის თეფში - listed with the ჭანჭიკები, after the შტირები. */
 const PLATE_ID = 'corner-plate';
 
 const LIST_HIDDEN = new Set(['waler-rod-lock', 'acc-panel-clamp-set', 'acc-base-clamp']);
 
+/** Left-hand material palette: search, grouped list, drag source, inline stock. */
 export function Palette() {
   const materials = useEditorStore((s) => s.materials);
   const pieces = useEditorStore((s) => s.pieces);
@@ -105,11 +104,47 @@ export function Palette() {
 
   const setPaletteOpen = useEditorStore((s) => s.setPaletteOpen);
 
+  /*
+   * The list as the user arranged it (2026-12-21): a row hidden with ⋯ →
+   * დამალვა is left out until დამალულის ჩვენება, and each group keeps the
+   * order ⋯ → ზემოთ / ქვემოთ gave it.
+   */
+  const hiddenIds = useEditorStore((s) => s.paletteHidden ?? []);
+  const order = useEditorStore((s) => s.paletteOrder ?? []);
+  const [showHidden, setShowHidden] = useState(false);
+  const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds]);
+  const arrange = useMemo(() => {
+    const rank = new Map(order.map((id, i) => [id, i]));
+    return (list: Material[]) => {
+      const kept = list.filter((m) => showHidden || !hidden.has(m.id));
+      // Stable: a row the user never moved keeps its place after the ones they did.
+      return kept
+        .map((m, i) => ({ m, r: rank.get(m.id) ?? order.length + i }))
+        .sort((a, b) => a.r - b.r)
+        .map((x) => x.m);
+    };
+  }, [order, hidden, showHidden]);
+  const shownKits = arrange(kits);
+  const shownBolts = arrange(bolts);
+  const shownGroups = groups.map((g) => ({ ...g, items: arrange(g.items) })).filter((g) => g.items.length > 0);
+  const hiddenCount = [...kits, ...bolts, ...groups.flatMap((g) => g.items)].filter((m) => hidden.has(m.id)).length;
+  const row = (m: Material, group: Material[], key: string) => (
+    <PaletteRow
+      key={key}
+      material={m}
+      used={used.get(m.id) ?? 0}
+      simple={simple}
+      group={group.map((x) => x.id)}
+      hidden={hidden.has(m.id)}
+    />
+  );
+
   return (
     <aside className="palette">
       <div className="panel-head">
         <span>მასალები</span>
-        <button className="btn icon" title="დაკეცვა" onClick={() => setPaletteOpen(false)}><Icon name="chevron-left" />
+        <button className="btn icon" title="დაკეცვა" onClick={() => setPaletteOpen(false)}>
+          <Icon name="chevron-left" />
         </button>
       </div>
       <div className="palette-top">
@@ -120,14 +155,16 @@ export function Palette() {
               disabled={!canManage}
               title={canManage ? undefined : ADMIN_ONLY_TITLE}
               onClick={() => openDialog({ kind: 'material' })}
-            ><Icon name="plus" /> ახალი კომპონენტი
+            >
+              <Icon name="plus" /> ახალი კომპონენტი
             </button>
             <button
               className="btn full"
               disabled={!canManage}
               title={canManage ? undefined : ADMIN_ONLY_TITLE}
               onClick={() => openDialog({ kind: 'sheet-import' })}
-            ><Icon name="sheet" /> იმპორტი ცხრილიდან
+            >
+              <Icon name="sheet" /> იმპორტი ცხრილიდან
             </button>
           </>
         )}
@@ -141,49 +178,66 @@ export function Palette() {
       </div>
 
       <div className="matlist">
-        {kits.length > 0 && (
+        {shownKits.length > 0 && (
           <div key="kits">
             <div className="cathead">
               <span className="catdot" style={{ background: '#b48ead' }} />
               დგარის კომპლექტები
-              <span className="cat-count">{kits.length}</span>
+              <span className="cat-count">{shownKits.length}</span>
             </div>
-            {kits.map((m) => (
-              <PaletteRow key={`kit:${m.id}`} material={m} used={used.get(m.id) ?? 0} simple={simple} />
-            ))}
+            {shownKits.map((m) => row(m, shownKits, `kit:${m.id}`))}
           </div>
         )}
-        {bolts.length > 0 && (
+        {shownBolts.length > 0 && (
           <div key="bolts">
             <div className="cathead">
               <span className="catdot" style={{ background: '#f5d90a' }} />
               ჭანჭიკები
-              <span className="cat-count">{bolts.length}</span>
+              <span className="cat-count">{shownBolts.length}</span>
             </div>
-            {bolts.map((m) => (
-              <PaletteRow key={`bolt:${m.id}`} material={m} used={used.get(m.id) ?? 0} simple={simple} />
-            ))}
+            {shownBolts.map((m) => row(m, shownBolts, `bolt:${m.id}`))}
           </div>
         )}
-        {groups.map((g) => (
+        {shownGroups.map((g) => (
           <div key={g.category}>
             <div className="cathead">
               <span className="catdot" style={{ background: CATEGORIES[g.category].color }} />
               {CATEGORIES[g.category].name}
               <span className="cat-count">{g.items.length}</span>
             </div>
-            {g.items.map((m) => (
-              <PaletteRow key={m.id} material={m} used={used.get(m.id) ?? 0} simple={simple} />
-            ))}
+            {g.items.map((m) => row(m, g.items, m.id))}
           </div>
         ))}
-        {groups.length === 0 && <div className="empty">ვერაფერი მოიძებნა.</div>}
+        {shownGroups.length === 0 && <div className="empty">ვერაფერი მოიძებნა.</div>}
+        {hiddenCount > 0 && (
+          <button className="btn small ghost full palette-hidden-toggle" onClick={() => setShowHidden(!showHidden)}>
+            <Icon name={showHidden ? 'eye-off' : 'eye'} size={14} />{' '}
+            {showHidden ? 'დამალულის დამალვა' : `დამალული (${hiddenCount}) - ჩვენება`}
+          </button>
+        )}
       </div>
     </aside>
   );
 }
 
-function PaletteRow({ material: m, used, simple }: { material: Material; used: number; simple: boolean }) {
+function PaletteRow({
+  material: m,
+  used,
+  simple,
+  group,
+  hidden,
+}: {
+  material: Material;
+  used: number;
+  simple: boolean;
+  /** the ids of its group as the list shows them - what ზემოთ / ქვემოთ moves among */
+  group: string[];
+  /** hidden with ⋯ → დამალვა, shown only while დამალულის ჩვენება is on */
+  hidden: boolean;
+}) {
+  const setPaletteHidden = useEditorStore((s) => s.setPaletteHidden);
+  const movePaletteItem = useEditorStore((s) => s.movePaletteItem);
+  const at = group.indexOf(m.id);
   const setStock = useEditorStore((s) => s.setStock);
   const canManage = useCanManageCatalog();
   const openDialog = useEditorStore((s) => s.openDialog);
@@ -226,7 +280,7 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
   const connector = m.name.includes('კონექტორ') || m.id === 'acc-panel-concrete-anchor';
 
   return (
-    <div className={`mat${shortage && !simple ? ' shortage' : ''}`}>
+    <div className={`mat${shortage && !simple ? ' shortage' : ''}${hidden ? ' hidden-row' : ''}`}>
       {/* Only this part is draggable, so the stock input stays clickable. */}
       <div
         className="mat-drag"
@@ -277,16 +331,14 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
             min={0}
             step={1}
             value={stockIn(m, primaryWarehouse)}
-            title={
-              warehouses.length > 1
-                ? `მარაგი: ${warehouses[0].name} (სულ ${stock})`
-                : 'მარაგი (ცალი)'
-            }
+            title={warehouses.length > 1 ? `მარაგი: ${warehouses[0].name} (სულ ${stock})` : 'მარაგი (ცალი)'}
             disabled={!canManage}
             onChange={(e) => setStock(m.id, primaryWarehouse, Number(e.target.value))}
           />
+        </>
+      )}
 
-          {/* One menu, in flow, always holding its 26px.
+      {/* One menu, in flow, always holding its 26px.
 
               These were two buttons revealed on hover, floating over the right of
               the row — which put them exactly on top of the stock field, so the
@@ -294,18 +346,48 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
               thing covering it. Stock is entered every time a delivery lands;
               editing a component happens once a month. The frequent one keeps its
               place and the rare ones move behind a menu. */}
-          <Menu
-            align="right"
-            trigger={(open) => (
-              <button
-                className={`btn icon ghost small mat-menu${open ? ' active' : ''}`}
-                aria-label={`${m.name} - მოქმედებები`}
-              >
-                <Icon name="more" size={14} />
-              </button>
-            )}
+      <Menu
+        align="right"
+        trigger={(open) => (
+          <button
+            className={`btn icon ghost small mat-menu${open ? ' active' : ''}`}
+            aria-label={`${m.name} - მოქმედებები`}
           >
-            {(close) => (
+            <Icon name="more" size={14} />
+          </button>
+        )}
+      >
+        {(close) => (
+          <>
+            {/* Arranging the list - anyone, simple mode too (2026-12-21). */}
+            <MenuItem
+              icon="arrow-up"
+              disabled={at <= 0}
+              onClick={() => {
+                movePaletteItem(m.id, -1, group);
+              }}
+            >
+              ზემოთ
+            </MenuItem>
+            <MenuItem
+              icon="arrow-down"
+              disabled={at < 0 || at >= group.length - 1}
+              onClick={() => {
+                movePaletteItem(m.id, 1, group);
+              }}
+            >
+              ქვემოთ
+            </MenuItem>
+            <MenuItem
+              icon={hidden ? 'eye' : 'eye-off'}
+              onClick={() => {
+                setPaletteHidden(m.id, !hidden);
+                close();
+              }}
+            >
+              {hidden ? 'გამოჩენა' : 'დამალვა'}
+            </MenuItem>
+            {!simple && (
               <>
                 <MenuItem
                   icon="pencil"
@@ -323,7 +405,11 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
                   danger
                   disabled={!canManage || m.builtin}
                   title={
-                    m.builtin ? 'ჩაშენებული კომპონენტი ყოველთვის რჩება - მისი რედაქტირება შეიძლება, წაშლა არა' : canManage ? undefined : ADMIN_ONLY_TITLE
+                    m.builtin
+                      ? 'ჩაშენებული კომპონენტი ყოველთვის რჩება - მისი რედაქტირება შეიძლება, წაშლა არა'
+                      : canManage
+                        ? undefined
+                        : ADMIN_ONLY_TITLE
                   }
                   onClick={() => {
                     askDelete();
@@ -334,9 +420,9 @@ function PaletteRow({ material: m, used, simple }: { material: Material; used: n
                 </MenuItem>
               </>
             )}
-          </Menu>
-        </>
-      )}
+          </>
+        )}
+      </Menu>
     </div>
   );
 }
