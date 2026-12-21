@@ -26,7 +26,6 @@ export const COMPANY_WEIGHTS: Readonly<Record<string, number>> = {
   'waler-120': 12,
   'waler-150': 15,
   'waler-300': 30,
-  'waler-600': 60,
 
   'corner-outer-300': 20,
   'corner-inner-20x20x150': 38,

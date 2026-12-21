@@ -323,6 +323,9 @@ const RETIRED_BUILTINS: Record<string, string> = {
   // The ჯონი corner is out of the defaults (the user, 2026-12-21): the same
   // 20*20*300 inner profile as the plain one, so its pieces become that.
   'corner-inner-20x20x300-joni': 'corner-inner-20x20x300',
+  // waler 600 is out of the defaults too (the user, 2026-12-21); the longest
+  // one left takes its pieces.
+  'waler-600': 'waler-300',
 };
 
 /**

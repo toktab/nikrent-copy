@@ -31,7 +31,6 @@ const SEEDS: Seed[] = [
   ['waler-120', 'waler 120', 'waler', 120, 12, 'line'],
   ['waler-150', 'waler 150', 'waler', 150, 12, 'line'],
   ['waler-300', 'waler 300', 'waler', 300, 12, 'line'],
-  ['waler-600', 'waler 600', 'waler', 600, 12, 'line'],
 
   // ---- Corners -------------------------------------------------------------
   // The outer corner is a thin steel angle: two 10 cm legs, 0.1 cm thick, as
