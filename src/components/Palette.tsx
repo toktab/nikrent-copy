@@ -28,6 +28,9 @@ const SIMPLE_CATEGORIES: ReadonlySet<Category> = new Set<Category>(['panel', 'fi
  * the architect's workbook still name them; nothing here touches the დგარი
  * kits.
  */
+/** The კუთხის თეფში - listed with the ჭანჭიკები, after the შტირები. */
+const PLATE_ID = 'corner-plate';
+
 const LIST_HIDDEN = new Set(['waler-rod-lock', 'acc-panel-clamp-set', 'acc-base-clamp']);
 
 export function Palette() {
@@ -52,7 +55,7 @@ export function Palette() {
             // Once only (the user, 2026-11-16 - the 40 სმ ones under both
             // ჭანჭიკები and აქსესუარები confused the architect): a ჭანჭიკი
             // lives in the ჭანჭიკები group at the top, not in its category too.
-            !(boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') &&
+            !(boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc' || m.id === PLATE_ID) &&
             (!f || m.name.toLowerCase().includes(f)),
         ),
       }))
@@ -71,13 +74,24 @@ export function Palette() {
     // ...and the ვოლერი beams themselves (the user, 2026-11-07: "do it all").
     // ...and everything that was under აქსესუარები: there is no such title
     // any more, it is all ჭანჭიკები (the user, 2026-12-12).
-    return materials.filter(
+    const list = materials.filter(
       (m) =>
         !POST_KIT_PARTS[m.id] &&
         !LIST_HIDDEN.has(m.id) &&
-        (boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc') &&
+        (boltInfoOf(m) !== null || m.category === 'waler' || m.category === 'acc' || m.id === PLATE_ID) &&
         (!f || m.name.toLowerCase().includes(f)),
     );
+    // The კუთხის თეფში among them, right after the შტირები (the user,
+    // 2026-12-21) - not up with the corner profiles.
+    const plate = list.findIndex((m) => m.id === PLATE_ID);
+    if (plate < 0) return list;
+    const [moved] = list.splice(plate, 1);
+    let after = -1;
+    list.forEach((m, i) => {
+      if (m.category === 'rod') after = i;
+    });
+    list.splice(after + 1, 0, moved);
+    return list;
   }, [materials, query]);
 
   /**
