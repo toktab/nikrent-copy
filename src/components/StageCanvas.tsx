@@ -8,6 +8,7 @@ import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { cornerMarkAt, cornerMarks, tintSize } from '../lib/cornerFill';
 import type { Material, Piece, SketchPath } from '../types';
 import { holderReach, useEditorStore } from '../store/useEditorStore';
 import {
@@ -1209,6 +1210,36 @@ export function StageCanvas() {
       if (at) s.insertSketchVertex(over.pathId, over.index, at, false);
       setDotAt(null);
       return;
+    }
+
+    // ── კუთხეები open: a click on a corner's tint turns it green or red ──
+    // (the user, 2026-12-21). Only on the tint itself; anywhere else the
+    // surface does what it always does.
+    if (
+      s.inspectorOpen &&
+      s.inspectorTab === 'corners' &&
+      s.tool === 'select' &&
+      e.button === 0 &&
+      !spaceRef.current &&
+      !isElevation(s.surfaceView)
+    ) {
+      const world = worldAt(e.clientX, e.clientY);
+      const mark = world ? cornerMarkAt(cornerMarks(s.sketch, s.cornerColors), world, tintSize(1.5 / s.zoom)) : null;
+      // A piece standing there (the profile once it is in) is picked as usual.
+      const byId = new Map(s.materials.map((m) => [m.id, m]));
+      const onPiece =
+        !!world &&
+        s.pieces.some((p) => {
+          const m = byId.get(p.materialId);
+          if (!m) return false;
+          const r = pieceBounds(p, m);
+          return world.x >= r.x && world.x <= r.x + r.w && world.y >= r.y && world.y <= r.y + r.h;
+        });
+      if (mark && !onPiece) {
+        e.preventDefault();
+        s.turnCorner(mark.key, !mark.green);
+        return;
+      }
     }
 
     // ── the pen owns the surface while it is active ──
