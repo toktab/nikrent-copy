@@ -318,6 +318,9 @@ const RETIRED_BUILTINS: Record<string, string> = {
   'waler-rod-40': 'corner-connector-40',
   // There is no 90 სმ შტირი (the user, 2026-12-12): its pieces take the 100.
   'rod-90': 'rod-100',
+  // The ჯონი corner is out of the defaults (the user, 2026-12-21): the same
+  // 20*20*300 inner profile as the plain one, so its pieces become that.
+  'corner-inner-20x20x300-joni': 'corner-inner-20x20x300',
 };
 
 /**

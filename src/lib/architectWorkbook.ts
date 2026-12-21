@@ -69,7 +69,6 @@ const WORKBOOK_ORDER = [
   'acc-nut-washer',
   'corner-inner-20x20x150',
   'corner-inner-20x20x300',
-  'corner-inner-20x20x300-joni',
   'filler-10x150',
   'filler-10x300',
   'filler-5x150',

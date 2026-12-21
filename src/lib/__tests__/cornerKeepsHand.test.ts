@@ -42,7 +42,12 @@ describe('კუთხეები keeps hand-placed pieces', () => {
     expect(cornerSpan('r', { x: 400, y: 0 }, [room], 90)!.corner).toBe(true);
   });
 
-  // Top leg runs along y = 0, panels above it (y < 0, გარე).
+  // Top leg runs along y = 0, panels above it (y < 0, გარე). The tab now opens
+  // on the შიდა კუთხე side (2026-12-21); these hold the გარე კუთხე side to it.
+  const gare = (reach: number): LineSpan => {
+    const s = cornerSpan('r', { x: 400, y: 0 }, [room], reach)!;
+    return { ...s, side: s.outer };
+  };
   const top = (id: string, materialId: string, x: number): Piece => ({ id, materialId, x, y: -9, rot: 0, z: 0 });
 
   it.each([
@@ -52,7 +57,7 @@ describe('კუთხეები keeps hand-placed pieces', () => {
     ['starting before the stretch', top('mine', 'panel-90x300', 250)],
   ])('a panel %s stays in every suggestion, nothing on top of it', (_n, mine) => {
     for (const reach of [60, 90, 150]) {
-      const s = cornerSpan('r', { x: 400, y: 0 }, [room], reach)!;
+      const s = gare(reach);
       const variants = suggest(s, [mine]);
       expect(variants.length).toBeGreaterThan(0);
       for (const v of variants) {
@@ -64,7 +69,7 @@ describe('კუთხეები keeps hand-placed pieces', () => {
 
   it('a panel on the other leg at the corner, either way, is kept too', () => {
     for (const reach of [60, 90, 150]) {
-      const s = cornerSpan('r', { x: 400, y: 0 }, [room], reach)!;
+      const s = gare(reach);
       // The solver's own pieces on the right leg (x = 400), set down as his.
       const free = suggest(s, []).flatMap((v) => v.add).filter((p) => pieceBounds(p, byId.get(p.materialId)!).x >= 399);
       expect(free.length).toBeGreaterThan(0);
