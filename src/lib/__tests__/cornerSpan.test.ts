@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cornerSpan, legSpan, lineCorners } from '../span';
+import { cornerKinds, cornerSpan, legSpan, lineCorners } from '../span';
+import { sidesFromNeighbours } from '../sketchFill';
 import type { SketchPath } from '../../types';
 
 const room: SketchPath = {
@@ -63,5 +64,34 @@ describe('კუთხეები works on the შიდა კუთხე (20
     const notch = cornerSpan('l', { x: 200, y: 150 }, [l], 90)!;
     expect(ordinary.inside).toBe(-ordinary.outer);
     expect(notch.inside).toBe(notch.outer);
+  });
+});
+
+describe('which corners კუთხეები fills (2026-12-21)', () => {
+  // One wall drawn as its two faces: the outer face round the outside, the
+  // inner face 20 cm in. Panels stand outside the outer face and inside the
+  // inner one, so only the inner face's corners are შიდა კუთხე.
+  const face = (id: string, d: number): SketchPath =>
+    ({
+      id,
+      closed: true,
+      points: [
+        { x: d, y: d },
+        { x: 400 - d, y: d },
+        { x: 400 - d, y: 300 - d },
+        { x: d, y: 300 - d },
+      ],
+    }) as SketchPath;
+  it('green on the inner face, red on the outer face', () => {
+    const outerFace = face('o', 0);
+    const innerFace = face('i', 20);
+    const sides = sidesFromNeighbours([outerFace, innerFace], { height: 1, includeCorners: true });
+    expect(cornerKinds(outerFace, sides[0]).every((c) => !c.works)).toBe(true);
+    expect(cornerKinds(innerFace, sides[1]).every((c) => c.works)).toBe(true);
+    expect(cornerKinds(innerFace, sides[1])).toHaveLength(4);
+  });
+  it('a point the line runs straight through is no corner', () => {
+    const open = { id: 'o', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 100 }] } as SketchPath;
+    expect(cornerKinds(open, 1).map((c) => c.x)).toEqual([200]);
   });
 });

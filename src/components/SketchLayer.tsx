@@ -5,7 +5,7 @@ import { isHorizontal, legLength, pathLength, segments, type SegmentHit } from '
 import type { Point } from '../lib/sketch';
 import { legDir, leftNormal, outwardSide, sidesFromNeighbours } from '../lib/sketchFill';
 import type { SketchPath } from '../types';
-import type { LineSpan } from '../lib/span';
+import { cornerKinds, type CornerKind, type LineSpan } from '../lib/span';
 
 /**
  * The drawn layout, under the formwork.
@@ -39,6 +39,9 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
   const tool = useEditorStore((s) => s.tool);
   const dotCut = useEditorStore((s) => s.dotCut);
   const zoom = useEditorStore((s) => s.zoom);
+  // The კუთხეები tab open: every corner marked, green where it fills and red
+  // where it does not (the user, 2026-12-21).
+  const cornersOn = useEditorStore((s) => s.inspectorOpen && s.inspectorTab === 'corners');
 
   /**
    * Which way each line's panels will stand, worked out across the whole
@@ -99,6 +102,13 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
           />
         </g>
       ))}
+
+      {cornersOn &&
+        sketch.map((path, i) =>
+          cornerKinds(path, sides[i] ?? outwardSide(path)).map((c) => (
+            <CornerTint key={`${path.id}:${c.x}:${c.y}`} corner={c} hair={hair} />
+          )),
+        )}
 
       {/* The stretch picked out of the line, corner to corner - what the
           recommendation tab is filling. */}
@@ -189,6 +199,33 @@ export function SketchLayer({ worldW, worldH, top, preview, hover, addAt }: Prop
  * own length is set off to one side of it, and a wall's other face, with its
  * lengths, is a few centimetres away on the other.
  */
+/**
+ * A corner's mark while კუთხეები is open: a see-through square in the quarter
+ * its panels stand in - inside the bend, green, for a corner the tab fills;
+ * outside it, red, for one it leaves. 25 cm a side, so it reads as the place
+ * the corner profile goes, and never less than a few pixels.
+ */
+function CornerTint({ corner: c, hair }: { corner: CornerKind; hair: number }) {
+  const s = Math.max(25, hair * 14);
+  // Inside the bend is between the two legs; outside it, the opposite quarter.
+  const k = c.works ? s : -s;
+  const u = { x: c.back.x * k, y: c.back.y * k };
+  const w = { x: c.on.x * k, y: c.on.y * k };
+  const pts = [
+    [c.x, c.y],
+    [c.x + u.x, c.y + u.y],
+    [c.x + u.x + w.x, c.y + u.y + w.y],
+    [c.x + w.x, c.y + w.y],
+  ];
+  return (
+    <polygon
+      className={`corner-tint ${c.works ? 'works' : 'skips'}`}
+      points={pts.map((p) => p.join(',')).join(' ')}
+      strokeWidth={hair}
+    />
+  );
+}
+
 function SpanMark({ span, hair }: { span: LineSpan; hair: number }) {
   const pts = span.points;
   // The longest leg of the stretch carries the label.

@@ -374,3 +374,47 @@ export function handSide(span: LineSpan, pieces: Piece[], materials: Material[])
   }
   return found.size === 1 ? [...found][0] : null;
 }
+
+/**
+ * One corner of a drawn line, and whether the კუთხეები tab works on it.
+ * `works` is a შიდა კუთხე: the line's panels stand inside its bend. Where they
+ * stand outside it the corner is a გარე კუთხე - its other side is the
+ * concrete - and the tab leaves it alone (the user, 2026-12-21: "it should work
+ * on the inside parts, not on the next outside corner").
+ */
+export interface CornerKind {
+  x: number;
+  y: number;
+  works: boolean;
+  /** unit directions along each leg away from the corner: back to the one before, on to the one after */
+  back: Point;
+  on: Point;
+}
+
+/**
+ * The corners of `path`, sorted into those the კუთხეები tab fills and those it
+ * does not. `side` is the side its panels stand on, as `sidesFromNeighbours`
+ * counts it for this path in its own direction. A point the line runs straight
+ * through is no corner and is left out.
+ */
+export function cornerKinds(path: SketchPath, side: 1 | -1): CornerKind[] {
+  const pts = path.points;
+  const n = pts.length;
+  const closed = !!path.closed && n > 2;
+  const out: CornerKind[] = [];
+  const unit = (from: Point, to: Point): Point => {
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return { x: (to.x - from.x) / len, y: (to.y - from.y) / len };
+  };
+  for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
+    const v = pts[i];
+    const prev = pts[(i - 1 + n) % n];
+    const next = pts[(i + 1) % n];
+    // Against the first leg's left normal (dy, -dx), as `cornerSpan` reads it.
+    const turn = (next.x - v.x) * (v.y - prev.y) - (next.y - v.y) * (v.x - prev.x);
+    if (Math.abs(turn) < 1e-6) continue;
+    const inside = turn > 0 ? 1 : -1;
+    out.push({ x: v.x, y: v.y, works: inside === side, back: unit(v, prev), on: unit(v, next) });
+  }
+  return out;
+}
