@@ -31,7 +31,6 @@ import { BoltsButton } from './BoltsButton';
 import { ReplaceButton } from './ReplaceButton';
 import { SearchButton } from './SearchButton';
 import { ProblemsButton } from './ProblemsButton';
-import { FillAllButton } from './FillAllButton';
 import { SimpleSteps } from './SimpleSteps';
 import { UnderlayControls } from './UnderlayControls';
 
@@ -902,9 +901,9 @@ export function Header() {
           </span>
         )}
 
-        {/* Every still-empty line filled with its best recommendation at once -
-            in simple mode too: drawing and filling are the whole job there. */}
-        <FillAllButton />
+        {/* ყველას შევსება was here, taken off the row at the user's request
+            (2026-12-21): lines are filled from რეკომენდაცია, corners from
+            კუთხეები. Simple mode's შევსება step still runs it. */}
 
         {/* Templates are a shortcut to a saved column or wall; simple mode draws
             the line and fills it instead. The კოლონა and კედელი wizard buttons

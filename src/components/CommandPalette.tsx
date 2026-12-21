@@ -1,7 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { isElevation } from '../lib/projection';
-import { runFillAll } from './FillAllButton';
 import { Modal } from './Modal';
 
 /**
@@ -43,7 +42,6 @@ export function CommandPalette() {
     const list: Command[] = [
       { id: 'pen', label: 'ხაზვა', hint: 'G', run: () => (inPlan(), store().setTool('pen')) },
       { id: 'measure', label: 'გაზომვა', hint: 'M', run: () => (inPlan(), store().setTool('measure')) },
-      { id: 'fill-all', label: 'ყველას შევსება', hint: 'ცარიელი ხაზები', run: runFillAll },
       { id: 'remaining', label: 'ნაშთი', hint: 'მარაგი ამ ნახაზის შემდეგ', run: () => store().openDialog({ kind: 'remaining' }) },
       {
         id: 'workbook',
