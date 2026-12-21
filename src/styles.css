@@ -6627,6 +6627,28 @@ kbd {
   font-weight: 700;
 }
 
+/* კუთხეები open: each corner tinted - green where the tab fills it (inside
+   the bend), red where it does not. See-through, so the lines still read. */
+.corner-tint {
+  pointer-events: none;
+}
+.corner-tint.works {
+  fill: rgba(60, 200, 90, 0.28);
+  stroke: rgba(60, 200, 90, 0.75);
+}
+.corner-tint.skips {
+  fill: rgba(230, 70, 60, 0.22);
+  stroke: rgba(230, 70, 60, 0.6);
+}
+/* ...and its chip in the tab, the same two colours. */
+.corner-chip.works:not(.engaged) {
+  box-shadow: inset 0 0 0 1px rgba(60, 200, 90, 0.8);
+}
+.corner-chip.skips:not(.engaged) {
+  box-shadow: inset 0 0 0 1px rgba(230, 70, 60, 0.7);
+  opacity: 0.75;
+}
+
 /* The drawing-info window: the products, folded under one row. */
 .drawing-info-toggle {
   display: flex;
