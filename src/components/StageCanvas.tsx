@@ -46,10 +46,12 @@ import {
   closestOnLeg,
   connectedLines,
   orthogonal,
+  pointOnLeg,
   segmentAt,
   segments,
   snapToSketch,
   sketchSnapTargets,
+  type Point,
   type SegmentHit,
 } from '../lib/sketch';
 import { piecesOnLines } from '../lib/outerLines';
@@ -133,6 +135,12 @@ type Interaction =
       baselines: SketchPath[] | null;
       /** pieces selected alongside, so grabbing a line moves them too */
       pieceBaseline: Piece[] | null;
+      /**
+       * A press on a line that is part of a bigger selection: dragged, it
+       * moves the lot; let go where it was, it was a click, and a click picks
+       * the one stretch under it (the user, 2026-12-21).
+       */
+      narrow: { world: Point } | null;
       moved: boolean;
     }
   | null;
@@ -187,6 +195,21 @@ function hiddenAxisDefault(pieces: Piece[], materials: Material[], view: ViewAxi
   return Number.isFinite(min) ? (min + max) / 2 : 0;
 }
 
+/**
+ * Where the წერტილები tool would put a dot: on the leg under the pointer, slid
+ * to the drawing step along it, so a dot sits on a round number from the ends
+ * the way the rest of the drawing does. None on either end - a dot is there
+ * already.
+ */
+function dotTarget(sketch: SketchPath[], over: SegmentHit, world: Point, step: number): Point | null {
+  const path = sketch.find((k) => k.id === over.pathId);
+  const leg = path && segments(path)[over.index];
+  if (!leg) return null;
+  const at = pointOnLeg(leg[0], leg[1], world, step);
+  const onEnd = leg.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 0.5);
+  return onEnd ? null : at;
+}
+
 export function StageCanvas() {
   const stageRef = useRef<HTMLDivElement>(null);
   const interaction = useRef<Interaction>(null);
@@ -204,6 +227,8 @@ export function StageCanvas() {
    * layout is not edited by the pointer passing over it.
    */
   const [sketchHover, setSketchHover] = useState<SegmentHit | null>(null);
+  /** Where a click with the წერტილები tool would put a dot. */
+  const [dotAt, setDotAt] = useState<Point | null>(null);
   const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
   /** What the measure tool would do with the next click; local for the same reason. */
   const [measurePreview, setMeasurePreview] = useState<MeasurePreview | null>(null);
@@ -587,6 +612,13 @@ export function StageCanvas() {
       if ((it?.type === 'move' || it?.type === 'sketch') && it.moved) {
         useEditorStore.getState().endDrag();
       }
+      if (it?.type === 'sketch' && !it.moved && it.narrow && it.hit.vertex === undefined) {
+        const s = useEditorStore.getState();
+        s.setSelection([]);
+        s.selectSketch(it.hit.pathId);
+        s.selectSketchPart({ pathId: it.hit.pathId, kind: 'leg', index: it.hit.index });
+        s.setSelectedSpan(spanAt(it.hit.pathId, it.narrow.world, s.sketch, s.pieces, s.materials));
+      }
       interaction.current = null;
       setPanning(false);
     };
@@ -635,6 +667,15 @@ export function StageCanvas() {
           s.measureCancel();
           return;
         }
+      }
+
+      // The წერტილები tool: Escape puts it down; Delete still works on what
+      // is picked, below.
+      if (s.tool === 'dots' && !mod && e.key === 'Escape') {
+        e.preventDefault();
+        if (s.selectedSketchPart) s.selectSketch(null);
+        else s.setTool('select');
+        return;
       }
 
       // While the pen is drawing it owns these keys outright: Backspace has to
@@ -739,6 +780,16 @@ export function StageCanvas() {
         const part = s.selectedSketchPart;
         if (part?.kind === 'vertex' && !s.selectedIds.length) {
           s.removeSketchVertex(part.pathId, part.index);
+        } else if (
+          part?.kind === 'leg' &&
+          !s.selectedIds.length &&
+          s.selectedSketchIds.length === 1 &&
+          s.selectedSketchIds[0] === part.pathId
+        ) {
+          // One stretch picked, dot to dot: that stretch is what goes, not
+          // the whole line it is part of (the user, 2026-12-21). A double
+          // click picks the whole line, and Delete then takes all of it.
+          s.cutSketchLeg(part.pathId, part.index);
         } else {
           s.deleteSelected();
         }
@@ -795,6 +846,9 @@ export function StageCanvas() {
     // The measure tool owns the surface: a click on a panel's end is where a
     // check line starts, not a selection. Let it through to the stage.
     if (s.tool === 'measure') return;
+    // So does the წერტილები tool: a panel stands right against the line, and
+    // a click meant for the line must not pick the panel instead.
+    if (s.tool === 'dots') return;
     e.stopPropagation();
 
     if (e.shiftKey && !e.metaKey && !e.ctrlKey) {
@@ -1132,6 +1186,31 @@ export function StageCanvas() {
       return;
     }
 
+    // ── the წერტილები tool: a dot on a line, or the stretch between two out ──
+    if (s.tool === 'dots' && e.button === 0 && !spaceRef.current) {
+      e.preventDefault();
+      const world = worldAt(e.clientX, e.clientY);
+      const over = world && !isElevation(s.surfaceView) ? segmentAt(s.sketch, world, 7 / s.zoom) : null;
+      if (!world || !over) {
+        s.selectSketch(null);
+        return;
+      }
+      // On a dot already there: pick it, so Delete takes it out again.
+      if (over.vertex !== undefined) {
+        s.selectSketchPart({ pathId: over.pathId, kind: 'vertex', index: over.vertex });
+        return;
+      }
+      if (s.dotCut) {
+        s.cutSketchLeg(over.pathId, over.index);
+        setDotAt(null);
+        return;
+      }
+      const at = dotTarget(s.sketch, over, world, drawStep(s.snap, s.snapStep));
+      if (at) s.insertSketchVertex(over.pathId, over.index, at, false);
+      setDotAt(null);
+      return;
+    }
+
     // ── the pen owns the surface while it is active ──
     if (s.tool === 'pen' && e.button === 0 && !spaceRef.current) {
       e.preventDefault();
@@ -1280,6 +1359,7 @@ export function StageCanvas() {
               ? [path]
               : null,
           pieceBaseline: alsoPieces ? s.pieces : null,
+          narrow: many && !e.altKey ? { world } : null,
           moved: false,
         };
         return;
@@ -1574,6 +1654,13 @@ export function StageCanvas() {
         } else {
           setAddAt(null);
         }
+        // The წერტილები tool shows the dot a click would put down, on the 5 cm
+        // step along the line, with the length either side of it.
+        setDotAt(
+          tool === 'dots' && !s.dotCut && world && over && over.vertex === undefined
+            ? dotTarget(s.sketch, over, world, drawStep(s.snap, s.snapStep))
+            : null,
+        );
 
         const plan = !isElevation(s.surfaceView);
         const pointer = plan ? worldAt(e.clientX, e.clientY) : null;
@@ -1597,6 +1684,7 @@ export function StageCanvas() {
         setPenHover(null);
         setSketchHover(null);
         setAddAt(null);
+        setDotAt(null);
         setMeasurePreview(null);
         setMeasureHoverId(null);
         setHoverPieceId(null);
@@ -1628,26 +1716,17 @@ export function StageCanvas() {
             }
           }
         }
-        // A double click on a leg of a drawn line: straight into its length,
-        // to be typed rather than dragged to (the user, 2026-10-30). The first
-        // click of the pair has already picked the leg.
+        // A click picks one stretch of a line, dot to dot; a double click
+        // picks the whole line - every line joined to it as well (the user,
+        // 2026-12-21). It used to open the leg's length field; that field is
+        // still in the recommendation tab, picked by the single click.
         if (tool === 'select') {
           const s = useEditorStore.getState();
           const part = s.selectedSketchPart;
-          if (part?.kind !== 'leg') return;
+          if (part?.kind !== 'leg' || e.shiftKey || e.ctrlKey || e.metaKey) return;
           e.preventDefault();
-          s.setInspectorOpen(true);
-          s.setInspectorTab('recommend');
-          // After the panel has rendered the field.
-          requestAnimationFrame(() => {
-            const input = document.querySelector<HTMLInputElement>(
-              `[data-leg-field="${part.pathId}:${part.index}"]`,
-            );
-            if (!input) return;
-            input.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            input.focus();
-            input.select();
-          });
+          s.selectSketchMany(connectedLines(s.sketch, part.pathId));
+          s.setSelectedSpan(null);
           return;
         }
         // Finishing an open run, the way every polyline tool ends one.
@@ -1698,7 +1777,7 @@ export function StageCanvas() {
             top={0}
             preview={tool === 'pen' ? penHover : null}
           hover={sketchHover}
-          addAt={addAt}
+          addAt={addAt ?? dotAt}
           />
         )}
 

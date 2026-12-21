@@ -109,6 +109,8 @@ export function Header() {
   const setShowContacts = useEditorStore((s) => s.setShowContacts);
   const setShowGaps = useEditorStore((s) => s.setShowGaps);
   const setTool = useEditorStore((s) => s.setTool);
+  const dotCut = useEditorStore((s) => s.dotCut);
+  const setDotCut = useEditorStore((s) => s.setDotCut);
   const penPerimeter = useEditorStore((s) => s.penPerimeter);
   const setPenPerimeter = useEditorStore((s) => s.setPenPerimeter);
   const setShowSketch = useEditorStore((s) => s.setShowSketch);
@@ -848,7 +850,7 @@ export function Header() {
             disabled={viewMode === '3d' || surfaceView !== 'plan'}
             aria-pressed={inspectorOpen && inspectorTab === 'corners'}
           >
-            <Icon name="fit" /> <span className="btn-label">კუთხეები</span>
+            <Icon name="fit" /> <span className="btn-label early">კუთხეები</span>
           </button>
         </Tooltip>
 
@@ -868,7 +870,7 @@ export function Header() {
             disabled={viewMode === '3d' || surfaceView !== 'plan'}
             aria-pressed={tool === 'measure'}
           >
-            <Icon name="ruler" /> <span className="btn-label">გაზომვა</span>
+            <Icon name="ruler" /> <span className="btn-label early">გაზომვა</span>
           </button>
         </Tooltip>
         {tool === 'measure' && (
@@ -914,9 +916,50 @@ export function Header() {
               onClick={() => openDialog({ kind: 'templates' })}
               title="შენახული შაბლონები - მონიშნულის შენახვა და ჩასმა"
             >
-              <Icon name="copy" /> <span className="btn-label">შაბლონები</span>
+              <Icon name="copy" /> <span className="btn-label early">შაბლონები</span>
             </button>
           </>
+        )}
+
+        {/* წერტილები (the user, 2026-12-21): dots put on drawn lines by hand,
+            the same dots a line gets at its corners, and the stretch between
+            two of them cut out - then the pen draws on from there. */}
+        <Tooltip
+          label="წერტილები - წერტილის დასმა ხაზზე"
+          reason={
+            surfaceView === 'plan'
+              ? 'დააწკაპუნე ხაზზე - დაისმება წერტილი, ორივე მხარის სიგრძე ჩანს · ამოჭრა - ორ წერტილს შორის ნაწილის წაშლა · Esc - გამოსვლა'
+              : 'მხოლოდ გეგმაზე'
+          }
+        >
+          <button
+            className={`btn${tool === 'dots' ? ' engaged' : ''}`}
+            onClick={() => setTool(tool === 'dots' ? 'select' : 'dots')}
+            disabled={viewMode === '3d' || surfaceView !== 'plan'}
+            aria-pressed={tool === 'dots'}
+          >
+            <Icon name="circle" /> <span className="btn-label">წერტილები</span>
+          </button>
+        </Tooltip>
+        {tool === 'dots' && (
+          <span className="pen-face" role="group" aria-label="წერტილები">
+            <button
+              className={`btn small${!dotCut ? ' engaged' : ''}`}
+              onClick={() => setDotCut(false)}
+              aria-pressed={!dotCut}
+              title="დააწკაპუნე ხაზზე - დაისმება წერტილი"
+            >
+              <Icon name="plus" size={14} /> დასმა
+            </button>
+            <button
+              className={`btn small${dotCut ? ' engaged' : ''}`}
+              onClick={() => setDotCut(true)}
+              aria-pressed={dotCut}
+              title="დააწკაპუნე ხაზზე - ორ წერტილს შორის ნაწილი წაიშლება"
+            >
+              <Icon name="scissors" size={14} /> ამოჭრა
+            </button>
+          </span>
         )}
 
         <span className="sep" />

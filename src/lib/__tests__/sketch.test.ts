@@ -3,6 +3,8 @@ import {
   distanceToPath,
   legLength,
   closestOnLeg,
+  cutLeg,
+  pointOnLeg,
   insertVertex,
   legAngle,
   moveVertex,
@@ -395,5 +397,60 @@ describe('removeVertex', () => {
     const room = path([[0, 0], [400, 0], [400, 300], [0, 300]], true);
     expect(removeVertex(room, 0)?.points).toHaveLength(3);
     expect(removeVertex(path([[0, 0], [400, 0], [400, 300]], true), 0)).toBeNull();
+  });
+});
+
+describe('cutLeg - the stretch between two dots taken out', () => {
+  const run = {
+    id: 'a',
+    perimeter: 'inner' as const,
+    points: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 200, y: 0 },
+      { x: 300, y: 0 },
+    ],
+  };
+
+  it('splits an open run in two around the cut leg', () => {
+    const out = cutLeg(run, 1, 'b');
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual({ id: 'a', perimeter: 'inner', points: run.points.slice(0, 2) });
+    expect(out[1]).toEqual({ id: 'b', perimeter: 'inner', points: run.points.slice(2) });
+  });
+
+  it('cutting an end leg just shortens the run, keeping its id', () => {
+    expect(cutLeg(run, 0, 'b')).toEqual([{ id: 'a', perimeter: 'inner', points: run.points.slice(1) }]);
+    expect(cutLeg(run, 2, 'b')).toEqual([{ id: 'a', perimeter: 'inner', points: run.points.slice(0, 3) }]);
+  });
+
+  it('cutting the only leg leaves nothing', () => {
+    expect(cutLeg({ id: 'a', points: [{ x: 0, y: 0 }, { x: 50, y: 0 }] }, 0, 'b')).toEqual([]);
+  });
+
+  it('opens a closed room at the cut, going all the way round', () => {
+    const room = {
+      id: 'r',
+      closed: true,
+      points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 },
+      ],
+    };
+    const out = cutLeg(room, 1, 'b');
+    expect(out).toHaveLength(1);
+    expect(out[0].closed).toBeUndefined();
+    expect(out[0].points).toEqual([room.points[2], room.points[3], room.points[0], room.points[1]]);
+    // The closing leg, last point back to the first.
+    expect(cutLeg(room, 3, 'b')[0].points).toEqual(room.points);
+  });
+});
+
+describe('pointOnLeg - where a dot lands', () => {
+  it('slides to the drawing step along the leg and stays on it', () => {
+    expect(pointOnLeg({ x: 0, y: 10 }, { x: 300, y: 10 }, { x: 123, y: 14 }, 5)).toEqual({ x: 125, y: 10 });
+    expect(pointOnLeg({ x: 20, y: 0 }, { x: 20, y: 200 }, { x: 17, y: 61 }, 5)).toEqual({ x: 20, y: 60 });
   });
 });
