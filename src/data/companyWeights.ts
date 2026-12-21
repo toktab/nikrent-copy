@@ -31,7 +31,6 @@ export const COMPANY_WEIGHTS: Readonly<Record<string, number>> = {
   'corner-outer-300': 20,
   'corner-inner-20x20x150': 38,
   'corner-inner-20x20x300': 56.6,
-  'corner-inner-20x20x300-joni': 56.6,
   'corner-plate': 2.5,
   'corner-connector': 0.7,
   'corner-connector-40': 1,

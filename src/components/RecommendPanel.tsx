@@ -379,11 +379,14 @@ export function RecommendPanel({
           {/* Which side the panels go: worked out from the whole drawing, and
               turned by hand where that is wrong (the user, 2026-11-01). */}
           <span className="pen-face" role="group" aria-label="მონაკვეთის მხარე">
-            {(
-              [
-                ['გარე', span.outer, 'პანელები ხაზის გარე მხარეს'],
-                ['შიდა', -span.outer as 1 | -1, 'პანელები ხაზის შიდა მხარეს'],
-              ] as const
+            {/* A corner's side is the კუთხეები tab's own შიდა / გარე კუთხე
+                choice, read from the bend (2026-12-21) - not the line's here. */}
+            {(span.corner
+              ? []
+              : ([
+                  ['გარე', span.outer, 'პანელები ხაზის გარე მხარეს'],
+                  ['შიდა', -span.outer as 1 | -1, 'პანელები ხაზის შიდა მხარეს'],
+                ] as const)
             ).map(([label, side, why]) => (
               <button
                 key={label}

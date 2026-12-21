@@ -60,7 +60,7 @@ const HIS: Array<[string, number, number, number]> = [
 ];
 const material = (code: string) =>
   code === 'C'
-    ? 'corner-inner-20x20x300-joni'
+    ? 'corner-inner-20x20x300'
     : code.startsWith('P')
       ? `panel-${code.slice(1)}x300`
       : `filler-${code.slice(1)}x300`;
@@ -116,7 +116,8 @@ describe("the architect's job", { timeout: 20000 }, () => {
     const footprint = (p: Piece) => {
       const m = byId.get(p.materialId)!;
       const b = pieceBounds(p, m);
-      // His corner profiles are the ჯონი ones; any inner profile is the same part.
+      // His corner profiles were the ჯონი ones, retired into the plain 20*20*300;
+      // any inner profile is the same part.
       const kind = m.category === 'corner' ? 'corner' : p.materialId;
       return `${kind}@${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`;
     };
