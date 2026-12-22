@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useEditorStore, useKindsOn } from '../store/useEditorStore';
+import { undoWithCheck } from '../lib/undoGuard';
 import { buildBom } from '../lib/bom';
 import {
   exportCatalogFile,
@@ -119,7 +120,6 @@ export function Header() {
   const rotateSelected = useEditorStore((s) => s.rotateSelected);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
   const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
-  const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const zoomBy = useEditorStore((s) => s.zoomBy);
   const fitToContent = useEditorStore((s) => s.fitToContent);
@@ -616,7 +616,7 @@ export function Header() {
       {/* ── row 2: what you do to it ────────────────────────────────────── */}
       <div className="row row-tools">
         <Tooltip label="დაბრუნება" reason={combo(['mod', 'Z'])}>
-          <button className="btn icon ghost" onClick={undo} disabled={!canUndo} aria-label="დაბრუნება">
+          <button className="btn icon ghost" onClick={undoWithCheck} disabled={!canUndo} aria-label="დაბრუნება">
             <Icon name="undo" size={17} />
           </button>
         </Tooltip>
