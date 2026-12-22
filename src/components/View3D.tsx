@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HiddenLineMode, Piece } from '../types';
 import { useEditorStore } from '../store/useEditorStore';
+import { undoWithCheck } from '../lib/undoGuard';
 import { useCanEditDrawings } from '../store/useAuthStore';
 import {
   canDragOnGround,
@@ -314,7 +315,7 @@ export function View3D() {
           case 'KeyZ':
             e.preventDefault();
             if (e.shiftKey) s.redo();
-            else s.undo();
+            else undoWithCheck();
             return;
           case 'KeyD':
             e.preventDefault();

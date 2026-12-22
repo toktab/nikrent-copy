@@ -11,6 +11,7 @@ import {
 import { cornerMarkAt, cornerMarks, tintSize } from '../lib/cornerFill';
 import type { Material, Piece, SketchPath } from '../types';
 import { holderReach, useEditorStore } from '../store/useEditorStore';
+import { undoWithCheck } from '../lib/undoGuard';
 import {
   computeEdgeSnap,
   drawStep,
@@ -706,7 +707,7 @@ export function StageCanvas() {
           case 'KeyZ':
             e.preventDefault();
             if (e.shiftKey) s.redo();
-            else s.undo();
+            else undoWithCheck();
             return;
           case 'KeyY':
             e.preventDefault();
