@@ -458,7 +458,7 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
   const pdfSizes = useEditorStore((s) => s.pdfSizes);
   const setPdfSizes = useEditorStore((s) => s.setPdfSizes);
   const [preview, setPreview] = useState<
-    { url: string; scale: number; rescaled: boolean } | 'empty' | null
+    { url: string; scale: number; rescaled: boolean; portrait: boolean } | 'empty' | null
   >(null);
 
   // Drawn after a short pause, so clicking through several switches redraws once.
@@ -479,7 +479,11 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
           }),
         )
         .then((r) => {
-          if (live) setPreview(r ? { url: r.dataUrl, scale: r.scale, rescaled: r.rescaled } : 'empty');
+          if (live) setPreview(
+              r
+                ? { url: r.dataUrl, scale: r.scale, rescaled: r.rescaled, portrait: r.paper.h > r.paper.w }
+                : 'empty',
+            );
         });
     }, PREVIEW_DELAY_MS);
     return () => {
@@ -512,6 +516,19 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
               </button>
             ))}
           </div>
+          {/* The drawing's page turned on end, so a tall layout prints bigger (the user, 2026-12-23). */}
+          <label className="export-scale">
+            <span>პირველი გვერდი</span>
+            <select
+              value={pdfSizes.orientation}
+              onChange={(e) => setPdfSizes({ orientation: e.target.value as typeof pdfSizes.orientation })}
+              title="ნახაზის გვერდი - გვერდულად (ჰორიზონტალური) თუ ფეხზე (ვერტიკალური). ავტომატური ირჩევს, რომლითაც ნახაზი უფრო დიდი გამოდის. დანარჩენი გვერდები არ იცვლება."
+            >
+              <option value="landscape">ჰორიზონტალური</option>
+              <option value="portrait">ვერტიკალური</option>
+              <option value="auto">ავტომატური - რომლითაც დიდია</option>
+            </select>
+          </label>
           <label className="export-scale">
             <span>მასშტაბი</span>
             <select value={pdfScale} onChange={(e) => setPdfScale(Number(e.target.value))}>
@@ -774,9 +791,14 @@ function PdfPanel({ doc, counts }: { doc: DrawingDoc; counts: Counts }) {
           </div>
         ) : (
           <>
-            <img src={preview.url} alt="PDF-ის ფურცლის გადახედვა" />
+            <img
+              src={preview.url}
+              alt="PDF-ის ფურცლის გადახედვა"
+              className={preview.portrait ? 'portrait' : undefined}
+            />
             <small className="export-meta">
-              {sheet} · 1:{preview.scale}
+              {sheet}
+              {preview.portrait ? ' ვერტიკალური' : ''} · 1:{preview.scale}
               {preview.rescaled ? ` (1:${pdfScale}-ში არ ეტეოდა)` : ''}
               {bomOn ? ' · + მასალების უწყისი' : ''}
             </small>
