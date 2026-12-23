@@ -120,6 +120,7 @@ export function Header() {
   const rotateSelected = useEditorStore((s) => s.rotateSelected);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
   const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
+  const selectedSketchCount = useEditorStore((s) => s.selectedSketchIds.length);
   const redo = useEditorStore((s) => s.redo);
   const zoomBy = useEditorStore((s) => s.zoomBy);
   const fitToContent = useEditorStore((s) => s.fitToContent);
@@ -137,6 +138,8 @@ export function Header() {
     [materials, pieces, documents, activeDocId, bomKinds],
   );
   const hasSelection = selectedIds.length > 0;
+  // Duplicate also copies drawn lines, so a picked line is enough for it.
+  const canDuplicate = hasSelection || selectedSketchCount > 0;
   const activeDoc = documents.find((d) => d.id === activeDocId);
 
   // Two booleans, one choice. Grid keeps edge snapping on underneath it —
@@ -982,12 +985,12 @@ export function Header() {
           <>
             <Tooltip
               label="დუბლირება"
-              reason={hasSelection ? combo(['mod', 'D']) : 'ჯერ მონიშნე ელემენტი'}
+              reason={canDuplicate ? combo(['mod', 'D']) : 'ჯერ მონიშნე ელემენტი ან ხაზი'}
             >
               <button
                 className="btn icon ghost"
                 onClick={duplicateSelected}
-                disabled={!hasSelection}
+                disabled={!canDuplicate}
                 aria-label="დუბლირება"
               >
                 <Icon name="copy" size={17} />
