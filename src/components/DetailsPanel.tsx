@@ -426,6 +426,7 @@ function OriginField({ pieces }: { pieces: Array<{ auto?: true }> }) {
 function SketchDetails({ path }: { path: SketchPath }) {
   const openDialog = useEditorStore((s) => s.openDialog);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
+  const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
   const part = useEditorStore((s) => s.selectedSketchPart);
   const closeSketchPath = useEditorStore((s) => s.closeSketchPath);
   const setSketchPerimeter = useEditorStore((s) => s.setSketchPerimeter);
@@ -531,6 +532,9 @@ function SketchDetails({ path }: { path: SketchPath }) {
             {closed ? 'კონტურის გახსნა' : 'ბოლოების შეერთება'}
           </button>
         )}
+        <button className="btn small" onClick={duplicateSelected} title="Ctrl + D">
+          <Icon name="copy" /> დუბლირება
+        </button>
         <button className="btn small danger" onClick={deleteSelected}>
           <Icon name="trash" /> წაშლა
         </button>
@@ -674,6 +678,7 @@ function WallSideRow({ path, only }: { path: SketchPath; only?: string }) {
 function SketchGroupDetails({ paths }: { paths: SketchPath[] }) {
   const openDialog = useEditorStore((s) => s.openDialog);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
+  const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
   const total = paths.reduce((sum, p) => sum + pathLength(p), 0);
   const legs = paths.reduce((sum, p) => sum + segments(p).length, 0);
   const turns = paths.reduce(
@@ -707,6 +712,9 @@ function SketchGroupDetails({ paths }: { paths: SketchPath[] }) {
           <Icon name="wall" /> შევსება ყალიბით
         </button>
         <RecommendButton />
+        <button className="btn small" onClick={duplicateSelected} title="Ctrl + D">
+          <Icon name="copy" /> დუბლირება
+        </button>
         <button className="btn small danger" onClick={deleteSelected}>
           <Icon name="trash" /> წაშლა
         </button>

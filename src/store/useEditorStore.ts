@@ -210,6 +210,33 @@ const BOLT_EYES_HIDDEN = {
 };
 
 /** The pieces a rule just put down, tagged as the rule's (Piece.byRule) - not by hand. */
+/** How far past the selection's right edge a duplicate holding lines lands. */
+const DUPLICATE_GAP_CM = 100;
+
+/**
+ * The plan box of what is being duplicated: the lines' corners and each
+ * piece's footprint. A turned piece is taken at its longer side both ways -
+ * the box only decides where the copy goes, so a little extra room is harmless.
+ */
+function duplicateBounds(lines: SketchPath[], pieces: Piece[], materials: Material[]) {
+  const byId = new Map(materials.map((m) => [m.id, m]));
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const k of lines) {
+    for (const p of k.points) {
+      minX = Math.min(minX, p.x);
+      maxX = Math.max(maxX, p.x);
+    }
+  }
+  for (const p of pieces) {
+    const m = byId.get(p.materialId);
+    const size = m ? Math.max(planW(m), planH(m)) : 0;
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x + size);
+  }
+  return { minX, maxX };
+}
+
 function byRuleAdded(r: { pieces: Piece[]; added: string[] }): Piece[] {
   if (!r.added.length) return r.pieces;
   const added = new Set(r.added);
@@ -2310,17 +2337,42 @@ export const useEditorStore = create<EditorState>()(
         duplicateSelected: () =>
           commit((s) => {
             const selected = s.pieces.filter((p) => s.selectedIds.includes(p.id));
-            if (!selected.length) return {};
-            const offset = s.snap ? s.snapStep * 2 : 10;
+            // Drawn lines duplicate too (the user, 2026-12-23): a schema is
+            // mostly ხაზვა lines, and a duplicate that only copied pieces did
+            // nothing at all to a picked line.
+            const lines = s.sketch.filter((k) => s.selectedSketchIds.includes(k.id));
+            if (!selected.length && !lines.length) return {};
+            let dx: number;
+            let dy: number;
+            if (lines.length) {
+              // A line copied a step or two off its original would read as the
+              // other face of a 10 cm wall and the fill would panel the gap -
+              // so a copy that holds lines goes clear of the selection, to its
+              // right, on the 5 cm drawing grid, ready to be dragged into place.
+              const box = duplicateBounds(lines, selected, s.materials);
+              dx = Math.ceil((box.maxX - box.minX + DUPLICATE_GAP_CM) / DRAW_STEP_CM) * DRAW_STEP_CM;
+              dy = 0;
+            } else {
+              dx = dy = s.snap ? s.snapStep * 2 : 10;
+            }
             const copies = freshTemplateInstances(selected.map((p) => ({
               ...p,
               id: uid(),
-              x: p.x + offset,
-              y: p.y + offset,
+              x: p.x + dx,
+              y: p.y + dy,
             })));
+            const lineCopies: SketchPath[] = lines.map((k) => ({
+              ...k,
+              id: uid(),
+              points: k.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+            }));
             return {
-              pieces: [...s.pieces, ...copies],
+              pieces: copies.length ? [...s.pieces, ...copies] : s.pieces,
+              sketch: lineCopies.length ? [...s.sketch, ...lineCopies] : s.sketch,
               selectedIds: copies.map((p) => p.id),
+              selectedSketchIds: lineCopies.map((k) => k.id),
+              selectedSketchPart: null,
+              selectedSpan: null,
             };
           }),
 
