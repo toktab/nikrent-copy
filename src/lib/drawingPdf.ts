@@ -103,6 +103,11 @@ export interface DrawingSheetOptions {
 export interface SheetResult {
   dataUrl: string;
   /**
+   * The drawing page's size in mm, as turned: the sheet's own landscape size,
+   * or the same paper stood on end (PdfSizes.orientation).
+   */
+  paper: { w: number; h: number };
+  /**
    * Pages after the sheet, each a PNG the sheet's size (the user, 2026-12-05:
    * the key and the size letters "MUST" be on pages of their own).
    */
@@ -157,6 +162,7 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
   );
   if (!bounds) return null;
 
+  /** The sheet's size as it always was - the key and letters' pages stay on it. */
   const paper = SHEETS[sheet];
   const titleH = vis.titleBlock ? TITLE_H_MM : 0;
   const innerW = paper.w - MARGIN_MM * 2;
@@ -175,19 +181,38 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
     : [];
   // The key goes on a page of its own (2026-12-05), not along the sheet's foot.
   const legendLayout = layoutLegend(legend, innerW);
-  const legendH = 0;
-
-  const drawW = innerW;
-  const drawH = paper.h - MARGIN_MM * 2 - titleH - legendH;
 
   // Dimension lines sit outside the content, so the content itself has to fit
   // in a slightly smaller box or the witness lines run into the key.
   const dimGutter = showDimensions && vis.overall && content.formwork ? DIM_GUTTER_MM : 0;
-  const fitW = drawW - dimGutter - MARK_PAD_MM * 2;
-  const fitH = drawH - dimGutter - MARK_PAD_MM * 2;
 
-  // cm → mm at a given scale: mm = cm * 10 / scale
-  const fitsAt = (s: number) => (bounds.w * 10) / s <= fitW && (bounds.h * 10) / s <= fitH;
+  /** The room the drawing has on a page of this size, and whether a scale fits it. */
+  const roomOn = (p: { w: number; h: number }) => {
+    const drawW = p.w - MARGIN_MM * 2;
+    const drawH = p.h - MARGIN_MM * 2 - titleH;
+    const fitW = drawW - dimGutter - MARK_PAD_MM * 2;
+    const fitH = drawH - dimGutter - MARK_PAD_MM * 2;
+    // cm → mm at a given scale: mm = cm * 10 / scale
+    const fitsAt = (s: number) => (bounds.w * 10) / s <= fitW && (bounds.h * 10) / s <= fitH;
+    return { drawW, drawH, fitsAt };
+  };
+
+  // The drawing's own page, turned as asked (the user, 2026-12-23). ავტომატური
+  // stands it on end only when that prints the drawing bigger - a tie stays
+  // landscape, the way every sheet came out before.
+  const turned = { w: paper.h, h: paper.w };
+  const autoScale = (p: { w: number; h: number }) => {
+    const { fitsAt } = roomOn(p);
+    return AUTO_LADDER.find(fitsAt) ?? AUTO_LADDER[AUTO_LADDER.length - 1];
+  };
+  const orientation = (options.sizes ?? DEFAULT_PDF_SIZES).orientation ?? 'landscape';
+  const sheetPaper =
+    orientation === 'portrait'
+      ? turned
+      : orientation === 'auto' && autoScale(turned) < autoScale(paper)
+        ? turned
+        : paper;
+  const { drawW, drawH, fitsAt } = roomOn(sheetPaper);
 
   const requested = options.scale ?? doc.scale;
   let scale = requested;
@@ -204,8 +229,8 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(paper.w * pxPerMm);
-  canvas.height = Math.round(paper.h * pxPerMm);
+  canvas.width = Math.round(sheetPaper.w * pxPerMm);
+  canvas.height = Math.round(sheetPaper.h * pxPerMm);
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
@@ -248,7 +273,7 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
       return ((m ? Math.min(m.w, m.h) : 8) / 2) * 0.82 * (options.scales?.[id] ?? 1);
     },
   };
-  const svg = markup(createElement(SheetSvg, { paper, pixels: { w: canvas.width, h: canvas.height }, drawing, icons: [] }));
+  const svg = markup(createElement(SheetSvg, { paper: sheetPaper, pixels: { w: canvas.width, h: canvas.height }, drawing, icons: [] }));
   const [image] = await Promise.all([svgImage(svg), fontsReady()]);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 
@@ -352,7 +377,7 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
       const { letterOf, key } = runLetters(runs);
       for (const r of runs) drawRunLetter(ctx, r, letterOf.get(r)!, tx, ty, mm);
       letterKey.push(...key);
-      drawRunKeyCorner(ctx, key, paper, mm);
+      drawRunKeyCorner(ctx, key, sheetPaper, mm);
     }
     if (sizes.sizeMode === 'beside') {
       for (const { piece, material } of todo) labels.beside(ctx, piece, material, tx, ty);
@@ -371,12 +396,12 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
     }
   }
 
-  if (vis.titleBlock) drawTitleBlock(ctx, doc, scale, sheet, paper, mm);
+  if (vis.titleBlock) drawTitleBlock(ctx, doc, scale, sheet, sheetPaper, mm);
 
   // Sheet border last, over anything that reached the edge.
   ctx.strokeStyle = INK;
   ctx.lineWidth = mm(0.5);
-  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(paper.w - MARGIN_MM), mm(paper.h - MARGIN_MM));
+  ctx.strokeRect(mm(MARGIN_MM / 2), mm(MARGIN_MM / 2), mm(sheetPaper.w - MARGIN_MM), mm(sheetPaper.h - MARGIN_MM));
 
   // The key and the size letters: each a page of its own, or with the compact
   // choice the letters under the key when there is room (2026-12-05).
@@ -393,7 +418,7 @@ export async function renderDrawingSheet(options: DrawingSheetOptions): Promise<
     pages.push({ title: 'ზომების აღნიშვნები', dataUrl: page.dataUrl, bottom: page.bottom });
   }
 
-  return { dataUrl: canvas.toDataURL('image/png'), sheet, scale, rescaled, pages, letterKey };
+  return { dataUrl: canvas.toDataURL('image/png'), paper: sheetPaper, sheet, scale, rescaled, pages, letterKey };
 }
 
 // ── what goes on the sheet ─────────────────────────────────────────────────
@@ -1316,8 +1341,14 @@ export async function exportDrawingToPdf(
   let pdf: jsPDF;
   if (sheet) {
     const paper = SHEETS[sheet.sheet];
-    pdf = new jsPDF({ unit: 'mm', format: [paper.w, paper.h], orientation: 'landscape' });
-    pdf.addImage(sheet.dataUrl, 'PNG', 0, 0, paper.w, paper.h, undefined, 'FAST');
+    // The drawing's page as turned - portrait when stood on end (2026-12-23).
+    const first = sheet.paper;
+    pdf = new jsPDF({
+      unit: 'mm',
+      format: [first.w, first.h],
+      orientation: first.w >= first.h ? 'landscape' : 'portrait',
+    });
+    pdf.addImage(sheet.dataUrl, 'PNG', 0, 0, first.w, first.h, undefined, 'FAST');
     // The key and the size letters, each a page of its own (2026-12-05).
     for (const page of sheet.pages) {
       pdf.addPage([paper.w, paper.h], 'landscape');

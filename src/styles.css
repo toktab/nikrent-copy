@@ -2233,6 +2233,13 @@ input.stock-input.bad {
   background: #fff;
   border-radius: 3px;
 }
+/* A sheet stood on end would run off the window at full width. */
+.export-preview img.portrait {
+  width: auto;
+  max-width: 100%;
+  max-height: 62vh;
+  margin: 0 auto;
+}
 .export-meta {
   color: var(--muted);
   font-size: 12px;

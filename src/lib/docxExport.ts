@@ -307,7 +307,8 @@ export async function exportDrawingToDocx(options: DocxExportOptions): Promise<{
         scale: options.scale,
         visibility: { ...vis, legend: false, titleBlock: false },
         scales: options.scales,
-        sizes: options.sizes,
+        // Word's drawing page stays landscape: the turned sheet is a PDF choice.
+        sizes: options.sizes ? { ...options.sizes, orientation: 'landscape' } : undefined,
       })
     : null;
 

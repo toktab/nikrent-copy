@@ -135,14 +135,30 @@ export type SizeFormat = 'hw' | 'w';
  */
 export type InfoPages = 'separate' | 'compact';
 
+/**
+ * Which way the drawing's own page - the first one - is turned (the user,
+ * 2026-12-23): 'landscape' as it always was, 'portrait' stood on end, or
+ * 'auto' - whichever lets the drawing print bigger. A tall layout on a
+ * landscape sheet came out small; turned, it fills the page. The pages after
+ * it (the key, the letters, the list) keep their own layout either way.
+ */
+export type SheetOrientation = 'landscape' | 'portrait' | 'auto';
+
 export interface PdfSizes {
   sizeMode: SizeMode;
   sizeFormat: SizeFormat;
   infoPages: InfoPages;
   walerSizes: WalerSizes;
+  orientation: SheetOrientation;
 }
 
-export const DEFAULT_PDF_SIZES: PdfSizes = { sizeMode: 'mixed', sizeFormat: 'hw', infoPages: 'separate', walerSizes: 'legend' };
+export const DEFAULT_PDF_SIZES: PdfSizes = {
+  sizeMode: 'mixed',
+  sizeFormat: 'hw',
+  infoPages: 'separate',
+  walerSizes: 'legend',
+  orientation: 'landscape',
+};
 
 export function normalizePdfSizes(raw: unknown): PdfSizes {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -153,6 +169,7 @@ export function normalizePdfSizes(raw: unknown): PdfSizes {
     sizeFormat: r.sizeFormat === 'w' ? 'w' : 'hw',
     infoPages: r.infoPages === 'compact' ? 'compact' : 'separate',
     walerSizes: r.walerSizes === 'plan' ? 'plan' : 'legend',
+    orientation: r.orientation === 'portrait' || r.orientation === 'auto' ? r.orientation : 'landscape',
   };
 }
 
